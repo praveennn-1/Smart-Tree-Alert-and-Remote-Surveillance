@@ -1,0 +1,15 @@
+{
+  "name": "kkh42-tree-permission-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "KKH-42: Digital Tree-Cutting Permission & Monitoring Platform (Pilot: Padmanabhapuram Sub-Collector's Office, Kanniyakumari) by Team Fine-Tuners",
+  "scripts": {
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "dev": "concurrently -n \"SERVER,CLIENT\" -c \"green,yellow\" \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix client run build",
+    "start": "NODE_ENV=production node server/src/index.js"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
