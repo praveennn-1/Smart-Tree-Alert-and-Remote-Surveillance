@@ -6,9 +6,7 @@ import { computeAuditHash } from './cryptoUtils.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DATA_DIR =
-  process.env.DATA_DIR ||
-  (process.env.VERCEL ? '/tmp/kkh42-data' : path.resolve(__dirname, '../data'));
+const DATA_DIR = process.env.DATA_DIR || path.resolve(__dirname, '../data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 
 let state = loadInitialState();

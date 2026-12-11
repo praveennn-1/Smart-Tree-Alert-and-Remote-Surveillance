@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  FileText,
   Upload,
   Plus,
   Trash2,
@@ -16,6 +15,8 @@ import {
 import GeoTreePhoto from './GeoTreePhoto';
 import AiTreeAnalyzerCard from './AiTreeAnalyzerCard';
 import WorkerDbtPanel from './WorkerDbtPanel';
+import Button from './ui/Button';
+import { StatusBadge } from './ui/Badge';
 
 const DOC_TEMPLATES = {
   'Individual Citizen': [
@@ -147,17 +148,22 @@ export default function ApplicantPortal({
       verified: true,
     }));
 
+    const cleanedTrees = trees.map((t) => ({
+      species: t.species,
+      count: Math.max(1, Number(t.count || 1)),
+    }));
+
     const created = await onCreateApplication({
       applicantCategory: category,
-      applicantName,
-      applicantPhone,
+      applicantName: applicantName.trim(),
+      applicantPhone: applicantPhone.trim(),
       taluk,
       village,
-      surveyNumber,
-      gpsPolygon,
-      reason: reason || `Tree-cutting request in ${village} (${taluk})`,
+      surveyNumber: surveyNumber.trim(),
+      gpsPolygon: gpsPolygon.trim(),
+      reason: reason.trim() || `Tree-cutting request in ${village} (${taluk})`,
       legalDocs,
-      requestedTrees: trees,
+      requestedTrees: cleanedTrees,
       photos,
     });
     if (created) {
@@ -168,27 +174,27 @@ export default function ApplicantPortal({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 animate-page-enter">
       {/* Workspace Header & Tab Bar */}
-      <div className="bg-[#FBF9F4] rounded-xl border border-[#D4CBB6] shadow-xs overflow-hidden">
-        <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#D4CBB6]/70">
+      <div className="bg-white rounded-2xl border border-[#DCE3DD] shadow-[0_1px_2px_rgba(15,41,30,0.05)] overflow-hidden">
+        <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE3DD]">
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[#55643D]">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#2E6F40]">
               Applicant Workspace
             </div>
-            <h2 className="text-lg font-extrabold text-[#1E281B]">
+            <h2 className="text-lg font-extrabold text-[#0F1F18] tracking-tight">
               Permit Application, Legal Verification &amp; Crew Compliance
             </h2>
           </div>
           {selectedApp && (
             <div className="text-right text-xs">
-              <span className="font-mono font-bold text-[#2A3623] bg-[#EAE3D2] px-2.5 py-1 rounded-lg border border-[#D4CBB6]">
+              <span className="font-mono font-bold text-[#0F291E] bg-[#EFF2ED] px-2.5 py-1 rounded-lg border border-[#DCE3DD]">
                 Active Case: {selectedApp.id}
               </span>
             </div>
           )}
         </div>
-        <div className="px-5 flex flex-wrap gap-1 bg-[#F5F1E8]">
+        <div className="px-4 sm:px-5 flex gap-1 bg-[#F7F8F5] overflow-x-auto no-scrollbar">
           {[
             { id: 'NEW', label: 'New Permit Application', icon: FilePlus2 },
             { id: 'EVIDENCE', label: 'Legal Docs & AI Vision', icon: Cpu },
@@ -205,13 +211,13 @@ export default function ApplicantPortal({
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold border-b-2 transition cursor-pointer ${
+                className={`btn-tactile inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap shrink-0 cursor-pointer ${
                   active
-                    ? 'border-[#6F422B] text-[#1E281B] bg-[#FBF9F4]'
-                    : 'border-transparent text-[#55643D] hover:text-[#1E281B] hover:bg-[#FBF9F4]/60'
+                    ? 'border-[#0F291E] text-[#0F1F18] bg-white'
+                    : 'border-transparent text-[#4F6258] hover:text-[#0F1F18] hover:bg-white/60'
                 }`}
               >
-                <Icon className={`w-3.5 h-3.5 ${active ? 'text-[#6F422B]' : 'text-[#55643D]'}`} />
+                <Icon className={`w-3.5 h-3.5 ${active ? 'text-[#2E6F40]' : 'text-[#4F6258]'}`} />
                 {t.label}
               </button>
             );
@@ -224,13 +230,13 @@ export default function ApplicantPortal({
           {/* Main Multi-Step Form Column */}
           <div className="xl:col-span-8 space-y-4">
             {/* Step 01: Category & Land Particulars */}
-            <div className="bg-[#FBF9F4] rounded-xl border border-[#D4CBB6] shadow-xs p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D4CBB6]/70 pb-3">
-                <div className="flex items-center gap-2">
-                  <span className="w-6 h-6 rounded-md bg-[#3B492C] text-[#F4EFE4] text-[11px] font-bold inline-flex items-center justify-center">
+            <div className="bg-white rounded-2xl border border-[#DCE3DD] shadow-[0_1px_2px_rgba(15,41,30,0.05)] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3DD] pb-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-6 h-6 rounded-md bg-[#162A1B] text-[#74C365] font-mono text-[11px] font-bold inline-flex items-center justify-center">
                     01
                   </span>
-                  <h3 className="text-sm font-bold text-[#1E281B]">
+                  <h3 className="text-sm font-bold text-[#0F1F18]">
                     Applicant Category &amp; Land Particulars
                   </h3>
                 </div>
@@ -240,10 +246,10 @@ export default function ApplicantPortal({
                       key={cat}
                       type="button"
                       onClick={() => setCategory(cat)}
-                      className={`px-3 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                      className={`btn-tactile px-3 py-1 rounded-full text-xs font-semibold border cursor-pointer ${
                         category === cat
-                          ? 'bg-[#3B492C] text-[#FBF9F4] border-[#3B492C]'
-                          : 'bg-[#F5F1E8] text-[#1E281B] border-[#D4CBB6] hover:bg-[#EAE3D2]'
+                          ? 'bg-[#162A1B] text-white border-[#162A1B]'
+                          : 'bg-[#F7F8F5] text-[#4F6258] border-[#DCE3DD] hover:bg-[#EFF2ED] hover:text-[#111E15]'
                       }`}
                     >
                       {cat}
@@ -254,7 +260,7 @@ export default function ApplicantPortal({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#55643D] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#4F6258] mb-1">
                     {category === 'Individual Citizen'
                       ? 'Applicant Full Name *'
                       : category === 'Institution'
@@ -273,31 +279,32 @@ export default function ApplicantPortal({
                     }
                     value={applicantName}
                     onChange={(e) => setApplicantName(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-white border border-[#D4CBB6] rounded-lg focus:outline-none focus:border-[#3B492C]"
+                    className="kkh-input w-full px-3 h-10 text-xs"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#55643D] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#4F6258] mb-1">
                     Mobile / Office Phone *
                   </label>
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="tel"
                     required
                     value={applicantPhone}
                     onChange={(e) => setApplicantPhone(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-white border border-[#D4CBB6] rounded-lg"
+                    className="kkh-input w-full px-3 h-10 text-xs"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#55643D] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#4F6258] mb-1">
                     Taluk (Kanniyakumari) *
                   </label>
                   <select
                     value={taluk}
                     onChange={(e) => handleTalukChange(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-[#D4CBB6] rounded-lg bg-white"
+                    className="kkh-input w-full px-3 h-10 text-xs"
                   >
                     {(reference?.taluks || []).map((t) => (
                       <option key={t.name} value={t.name}>
@@ -308,13 +315,13 @@ export default function ApplicantPortal({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#55643D] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#4F6258] mb-1">
                     Revenue Village *
                   </label>
                   <select
                     value={village}
                     onChange={(e) => setVillage(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-[#D4CBB6] rounded-lg bg-white"
+                    className="kkh-input w-full px-3 h-10 text-xs"
                   >
                     {villages.map((v) => (
                       <option key={v} value={v}>
@@ -325,7 +332,7 @@ export default function ApplicantPortal({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#55643D] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#4F6258] mb-1">
                     Survey Number *
                   </label>
                   <input
@@ -333,12 +340,12 @@ export default function ApplicantPortal({
                     required
                     value={surveyNumber}
                     onChange={(e) => setSurveyNumber(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-white border border-[#D4CBB6] rounded-lg"
+                    className="kkh-input w-full px-3 h-10 text-xs"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#55643D] mb-1">
+                  <label className="block text-[11px] font-semibold text-[#4F6258] mb-1">
                     GPS Plot Coordinates
                   </label>
                   <div className="relative">
@@ -346,15 +353,15 @@ export default function ApplicantPortal({
                       type="text"
                       value={gpsPolygon}
                       onChange={(e) => setGpsPolygon(e.target.value)}
-                      className="w-full pl-7 pr-3 py-2 text-xs bg-white border border-[#D4CBB6] rounded-lg font-mono"
+                      className="kkh-input w-full pl-8 pr-3 h-10 text-xs font-mono"
                     />
-                    <MapPin className="w-3.5 h-3.5 text-[#55643D] absolute left-2.5 top-2.5" />
+                    <MapPin className="w-3.5 h-3.5 text-[#2E6F40] absolute left-2.5 top-3" />
                   </div>
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-[#55643D] mb-1">
+                <label className="block text-[11px] font-semibold text-[#4F6258] mb-1">
                   Justification / Purpose
                 </label>
                 <textarea
@@ -362,23 +369,23 @@ export default function ApplicantPortal({
                   placeholder="Describe safety hazard, agricultural replanting, or public infrastructure need..."
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-white border border-[#D4CBB6] rounded-lg"
+                  className="kkh-input w-full px-3 py-2 text-xs"
                 />
               </div>
             </div>
 
             {/* Step 02: Dynamic Legal Documents */}
-            <div className="bg-[#FBF9F4] rounded-xl border border-[#D4CBB6] shadow-xs p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D4CBB6]/70 pb-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="w-6 h-6 rounded-md bg-[#3B492C] text-[#F4EFE4] text-[11px] font-bold inline-flex items-center justify-center">
+            <div className="bg-white rounded-2xl border border-[#DCE3DD] shadow-[0_1px_2px_rgba(15,41,30,0.05)] p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3DD] pb-2.5">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-6 h-6 rounded-md bg-[#162A1B] text-[#74C365] font-mono text-[11px] font-bold inline-flex items-center justify-center">
                     02
                   </span>
-                  <h3 className="text-sm font-bold text-[#1E281B]">
+                  <h3 className="text-sm font-bold text-[#0F1F18]">
                     Legal Verification Documents ({category})
                   </h3>
                 </div>
-                <span className="text-[11px] font-semibold text-[#6F422B]">
+                <span className="text-[11px] font-semibold text-[#2E6F40]">
                   Dynamically adapted by applicant type
                 </span>
               </div>
@@ -386,10 +393,10 @@ export default function ApplicantPortal({
                 {DOC_TEMPLATES[category].map((doc) => (
                   <div
                     key={doc.type}
-                    className="bg-[#F5F1E8] p-3 rounded-lg border border-[#D4CBB6]"
+                    className="bg-[#F7F8F5] p-3.5 rounded-xl border border-[#DCE3DD]"
                   >
-                    <div className="text-[11px] font-bold text-[#1E281B] flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#3B492C] shrink-0" />
+                    <div className="text-[11px] font-bold text-[#0F1F18] flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#15803D] shrink-0" />
                       {doc.type}
                     </div>
                     <input
@@ -399,7 +406,7 @@ export default function ApplicantPortal({
                       onChange={(e) =>
                         setDocRefs((prev) => ({ ...prev, [doc.type]: e.target.value }))
                       }
-                      className="mt-2 w-full px-2.5 py-1.5 text-[11px] font-mono bg-white border border-[#D4CBB6] rounded-md"
+                      className="kkh-input mt-2 w-full px-2.5 h-8 text-[11px] font-mono"
                     />
                   </div>
                 ))}
@@ -407,26 +414,28 @@ export default function ApplicantPortal({
             </div>
 
             {/* Step 03: Tree Count & Geo-Tagged Evidence */}
-            <div className="bg-[#FBF9F4] rounded-xl border border-[#D4CBB6] shadow-xs p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D4CBB6]/70 pb-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="w-6 h-6 rounded-md bg-[#3B492C] text-[#F4EFE4] text-[11px] font-bold inline-flex items-center justify-center">
+            <div className="bg-white rounded-2xl border border-[#DCE3DD] shadow-[0_1px_2px_rgba(15,41,30,0.05)] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3DD] pb-2.5">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-6 h-6 rounded-md bg-[#162A1B] text-[#74C365] font-mono text-[11px] font-bold inline-flex items-center justify-center">
                     03
                   </span>
-                  <h3 className="text-sm font-bold text-[#1E281B]">
+                  <h3 className="text-sm font-bold text-[#111E15]">
                     Tree Inventory &amp; Geo-Tagged Evidence
                   </h3>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="xs"
                     onClick={() => setTrees([...trees, { species: 'Teak', count: 1 }])}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-[#6F422B] hover:underline cursor-pointer"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Add Species
-                  </button>
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#3B492C] hover:bg-[#2A3623] text-[#FBF9F4] text-xs font-semibold cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" /> Upload Photo
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Species</span>
+                  </Button>
+                  <label className="btn-tactile inline-flex items-center gap-1.5 h-7 px-3 rounded-[10px] bg-[#162A1B] hover:bg-[#213E28] text-white text-[11px] font-semibold cursor-pointer">
+                    <Upload className="w-3.5 h-3.5 text-[#74C365]" />
+                    <span>Upload Photo</span>
                     <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
                   </label>
                 </div>
@@ -436,7 +445,7 @@ export default function ApplicantPortal({
                 {trees.map((t, idx) => (
                   <div
                     key={idx}
-                    className="flex items-center gap-2 bg-[#F5F1E8] p-2 rounded-lg border border-[#D4CBB6]"
+                    className="flex items-center gap-2 bg-[#F7F8F5] p-2 rounded-xl border border-[#DCE3DD]"
                   >
                     <select
                       value={t.species}
@@ -447,7 +456,7 @@ export default function ApplicantPortal({
                           )
                         )
                       }
-                      className="flex-1 px-2.5 py-1.5 text-xs border border-[#D4CBB6] rounded-md bg-white"
+                      className="kkh-input flex-1 px-2.5 h-8 text-xs"
                     >
                       {(reference?.speciesCatalog || ['Jackfruit', 'Teak', 'Rubber', 'Tamarind']).map(
                         (sp) => (
@@ -469,34 +478,35 @@ export default function ApplicantPortal({
                           )
                         )
                       }
-                      className="w-20 px-2.5 py-1.5 text-xs border border-[#D4CBB6] rounded-md bg-white tabular-nums"
+                      className="kkh-input w-20 px-2.5 h-8 text-xs tabular-nums"
                     />
                     {trees.length > 1 && (
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
+                        size="xs"
                         onClick={() => setTrees(trees.filter((_, i) => i !== idx))}
-                        className="p-1 text-[#55643D] hover:text-[#6F422B] cursor-pointer"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                        <Trash2 className="w-3.5 h-3.5 text-[#A91101]" />
+                      </Button>
                     )}
                   </div>
                 ))}
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                <span className="text-[11px] text-[#55643D] font-medium flex items-center gap-1">
-                  <Camera className="w-3.5 h-3.5 text-[#6F422B]" /> Sample Geo-Photos:
+                <span className="text-[11px] text-[#4F6258] font-medium flex items-center gap-1">
+                  <Camera className="w-3.5 h-3.5 text-[#2E6F40]" /> Sample Geo-Photos:
                 </span>
                 {SAMPLE_PHOTOS.map((s) => (
-                  <button
+                  <Button
                     key={s.label}
-                    type="button"
+                    variant="subtle"
+                    size="xs"
+                    pill
                     onClick={() => attachSamplePhoto(s)}
-                    className="text-[11px] px-2.5 py-1 rounded-lg bg-[#EAE3D2] hover:bg-[#D9C598]/60 text-[#2A3623] border border-[#D4CBB6] cursor-pointer font-medium"
                   >
                     + {s.label.split(' ')[0]} {s.label.split(' ')[1]}
-                  </button>
+                  </Button>
                 ))}
               </div>
 
@@ -508,7 +518,7 @@ export default function ApplicantPortal({
                       <button
                         type="button"
                         onClick={() => setPhotos(photos.filter((x) => x.id !== p.id))}
-                        className="absolute top-2 right-2 bg-[#6F422B] text-white p-1 rounded-full shadow cursor-pointer"
+                        className="btn-tactile absolute top-2 right-2 bg-[#A91101] hover:bg-[#8C0E01] text-white p-1.5 rounded-full shadow cursor-pointer"
                         title="Remove photo"
                       >
                         <Trash2 className="w-3 h-3" />
@@ -521,55 +531,58 @@ export default function ApplicantPortal({
           </div>
 
           {/* Right Sticky Pre-Submission Readiness Card */}
-          <div className="xl:col-span-4 xl:sticky xl:top-20 bg-[#FBF9F4] rounded-xl border border-[#D4CBB6] shadow-xs overflow-hidden">
-            <div className="bg-[#2A3623] text-[#F4EFE4] px-5 py-3.5 border-b-2 border-[#6F422B]">
-              <div className="text-[10px] uppercase tracking-widest text-[#D9C598] font-semibold">
+          <div className="xl:col-span-4 xl:sticky xl:top-32 bg-white rounded-2xl border border-[#DCE3DD] shadow-[0_4px_14px_rgba(15,41,30,0.08)] overflow-hidden">
+            <div className="bg-[#162A1B] text-white px-5 py-4 border-b border-white/10">
+              <div className="text-[10px] uppercase tracking-widest text-[#74C365] font-bold">
                 Pre-Submission Check
               </div>
               <h3 className="text-sm font-bold mt-0.5">Application Summary</h3>
             </div>
             <div className="p-5 space-y-3 text-xs">
-              <div className="flex justify-between py-1.5 border-b border-[#D4CBB6]/60">
-                <span className="text-[#55643D]">Category</span>
-                <strong className="text-[#1E281B]">{category}</strong>
+              <div className="flex justify-between py-1.5 border-b border-[#DCE3DD]">
+                <span className="text-[#4F6258]">Category</span>
+                <strong className="text-[#0F1F18]">{category}</strong>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-[#D4CBB6]/60">
-                <span className="text-[#55643D]">Jurisdiction</span>
-                <strong className="text-[#1E281B] text-right">
+              <div className="flex justify-between py-1.5 border-b border-[#DCE3DD]">
+                <span className="text-[#4F6258]">Jurisdiction</span>
+                <strong className="text-[#0F1F18] text-right">
                   {village}, {taluk.split(' ')[0]}
                 </strong>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-[#D4CBB6]/60">
-                <span className="text-[#55643D]">Legal Documents</span>
-                <strong className="text-[#3B492C]">
+              <div className="flex justify-between py-1.5 border-b border-[#DCE3DD]">
+                <span className="text-[#4F6258]">Legal Documents</span>
+                <strong className="text-[#15803D]">
                   {DOC_TEMPLATES[category].length} / {DOC_TEMPLATES[category].length} Ready
                 </strong>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-[#D4CBB6]/60">
-                <span className="text-[#55643D]">Trees Declared</span>
-                <strong className="text-[#1E281B] tabular-nums">{totalTreesDeclared} trees</strong>
+              <div className="flex justify-between py-1.5 border-b border-[#DCE3DD]">
+                <span className="text-[#4F6258]">Trees Declared</span>
+                <strong className="text-[#0F1F18] tabular-nums">{totalTreesDeclared} trees</strong>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-[#D4CBB6]/60">
-                <span className="text-[#55643D]">Geo-Tagged Photos</span>
-                <strong className="text-[#1E281B] tabular-nums">{photos.length} attached</strong>
+              <div className="flex justify-between py-1.5 border-b border-[#DCE3DD]">
+                <span className="text-[#4F6258]">Geo-Tagged Photos</span>
+                <strong className="text-[#0F1F18] tabular-nums">{photos.length} attached</strong>
               </div>
               <div className="flex justify-between py-1.5">
-                <span className="text-[#55643D]">Forest Dept NOC</span>
-                <strong className={scheduledSelected ? 'text-[#6F422B]' : 'text-[#3B492C]'}>
+                <span className="text-[#4F6258]">Forest Dept NOC</span>
+                <strong className={scheduledSelected ? 'text-[#B45309]' : 'text-[#15803D]'}>
                   {scheduledSelected ? 'Auto-Required' : 'Not Required'}
                 </strong>
               </div>
 
-              <button
+              <Button
                 type="submit"
+                variant="accent"
+                size="lg"
+                pill
                 disabled={busy}
-                className="w-full mt-2 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#3B492C] hover:bg-[#2A3623] text-[#FBF9F4] text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
+                className="w-full mt-2"
               >
-                <Sparkles className="w-4 h-4 text-[#D9C598]" />
+                <Sparkles className="w-4 h-4" />
                 <Send className="w-3.5 h-3.5" />
-                Submit &amp; Run AI CanopyVision
-              </button>
-              <p className="text-[11px] text-[#55643D] leading-relaxed">
+                <span>Submit &amp; Run AI CanopyVision</span>
+              </Button>
+              <p className="text-[11px] text-[#4F6258] leading-relaxed">
                 Upon submission, AI CanopyVision analyzes uploaded photos and routes the case to
                 VAO verification. Register workers under the &quot;Worker Roster &amp; DBT&quot; tab
                 before final permit issuance.
@@ -582,37 +595,35 @@ export default function ApplicantPortal({
       {tab === 'EVIDENCE' &&
         (selectedApp ? (
           <div className="space-y-4">
-            <div className="bg-[#FBF9F4] rounded-xl border border-[#D4CBB6] shadow-xs p-5 space-y-3">
+            <div className="bg-white rounded-2xl border border-[#DCE3DD] shadow-[0_1px_2px_rgba(15,41,30,0.05)] p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <div className="text-xs font-mono text-[#55643D] font-bold">{selectedApp.id}</div>
-                  <h3 className="text-base font-bold text-[#1E281B]">{selectedApp.applicantName}</h3>
-                  <div className="text-xs text-[#55643D]">
+                  <div className="text-xs font-mono text-[#2E6F40] font-bold">{selectedApp.id}</div>
+                  <h3 className="text-base font-bold text-[#0F1F18]">{selectedApp.applicantName}</h3>
+                  <div className="text-xs text-[#4F6258]">
                     {selectedApp.applicantCategory} · {selectedApp.village}, {selectedApp.taluk} ·
                     Survey {selectedApp.surveyNumber}
                   </div>
                 </div>
-                <div className="text-xs text-right">
-                  <div className="font-mono text-[#55643D]">{selectedApp.gpsPolygon}</div>
-                  <div className="mt-1 inline-block px-2.5 py-0.5 rounded-md bg-[#EAE3D2] text-[#2A3623] border border-[#D4CBB6] font-bold">
-                    {selectedApp.status.replace(/_/g, ' ')}
-                  </div>
+                <div className="text-xs text-right space-y-1">
+                  <div className="font-mono text-[#4F6258]">{selectedApp.gpsPolygon}</div>
+                  <StatusBadge status={selectedApp.status} />
                 </div>
               </div>
-              <p className="text-xs text-[#1E281B] bg-[#F5F1E8] p-3 rounded-lg border border-[#D4CBB6]">
+              <p className="text-xs text-[#0F1F18] bg-[#F7F8F5] p-3 rounded-xl border border-[#DCE3DD]">
                 <strong>Purpose:</strong> {selectedApp.reason}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {selectedApp.legalDocs?.map((d, i) => (
                   <div
                     key={i}
-                    className="p-2.5 rounded-lg border border-[#D4CBB6] bg-[#EAE3D2]/45 text-xs"
+                    className="p-3 rounded-xl border border-[#DCE3DD] bg-[#F7F8F5] text-xs"
                   >
-                    <div className="font-bold text-[#2A3623] flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#3B492C]" />
+                    <div className="font-bold text-[#0F1F18] flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#15803D]" />
                       {d.type}
                     </div>
-                    <div className="font-mono text-[11px] text-[#55643D] mt-0.5">{d.refNo}</div>
+                    <div className="font-mono text-[11px] text-[#4F6258] mt-0.5">{d.refNo}</div>
                   </div>
                 ))}
               </div>
@@ -625,7 +636,7 @@ export default function ApplicantPortal({
             />
           </div>
         ) : (
-          <div className="bg-[#FBF9F4] p-8 rounded-xl text-center text-sm text-[#55643D] border border-[#D4CBB6]">
+          <div className="bg-white p-8 rounded-2xl text-center text-sm text-[#4F6258] border border-[#DCE3DD]">
             Select an application from the directory.
           </div>
         ))}
@@ -639,7 +650,7 @@ export default function ApplicantPortal({
             busy={busy}
           />
         ) : (
-          <div className="bg-[#FBF9F4] p-8 rounded-xl text-center text-sm text-[#55643D] border border-[#D4CBB6]">
+          <div className="bg-white p-8 rounded-2xl text-center text-sm text-[#4F6258] border border-[#DCE3DD]">
             Select an application from the directory.
           </div>
         ))}

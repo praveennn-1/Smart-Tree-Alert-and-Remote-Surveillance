@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import QrCodeBox from './QrCodeBox';
 import GeoTreePhoto from './GeoTreePhoto';
+import Button from './ui/Button';
 
 export default function TransitAndCheckPostPanel({
   application,
@@ -26,6 +27,7 @@ export default function TransitAndCheckPostPanel({
 }) {
   const [tab, setTab] = useState('TRANSIT'); // TRANSIT | GATE
   const [scanInput, setScanInput] = useState('');
+  const [scanError, setScanError] = useState('');
   const [vehicleReg, setVehicleReg] = useState('TN-74-AZ-2048');
   const [driverName, setDriverName] = useState('S. Ganesan');
   const [driverLicense, setDriverLicense] = useState('TN74-20180044102');
@@ -45,12 +47,20 @@ export default function TransitAndCheckPostPanel({
   const [ieEvidence, setIeEvidence] = useState('Port Weighbridge Slip & Customs Seal Attached');
 
   useEffect(() => {
+    setScanError('');
     if (application?.permit) {
-      setLogCount(application.permit.totalPermittedCount);
-      setVolumeCuFt(application.permit.maxVolumeCuFt);
+      setLogCount(application.loadDetails?.logCount ?? application.permit.totalPermittedCount);
+      setVolumeCuFt(application.loadDetails?.volumeCuFt ?? application.permit.maxVolumeCuFt);
     }
     if (application?.transitPass) {
       setCpSelect(application.transitPass.checkPostId || 'CP-01');
+      setCheckPostId(application.transitPass.checkPostId || 'CP-01');
+    }
+    if (application?.loadDetails) {
+      setVehicleReg(application.loadDetails.vehicleReg || 'TN-74-AZ-2048');
+      setDriverName(application.loadDetails.driverName || 'S. Ganesan');
+      setDriverLicense(application.loadDetails.driverLicense || 'TN74-20180044102');
+      setDestination(application.loadDetails.destination || 'Authorized Timber Depot, Nagercoil');
     }
     if (application?.importExport) {
       setIeType(application.importExport.type || 'Export / Port Dispatch');
@@ -59,7 +69,15 @@ export default function TransitAndCheckPostPanel({
       setIePort(application.importExport.portOrBorder || '');
       setIeEvidence(application.importExport.destinationEvidence || '');
     }
-  }, [application?.id]);
+  }, [
+    application?.id,
+    application?.permit?.permitNumber,
+    application?.permit?.totalPermittedCount,
+    application?.permit?.maxVolumeCuFt,
+    application?.loadDetails?.loggedAt,
+    application?.transitPass?.checkPostId,
+    application?.importExport?.updatedAt,
+  ]);
 
   function handleQuickScan() {
     const q = scanInput.trim().toUpperCase();
@@ -71,7 +89,10 @@ export default function TransitAndCheckPostPanel({
         a.loadDetails?.vehicleReg?.toUpperCase() === q
     );
     if (match) {
+      setScanError('');
       onSelectApp(match.id);
+    } else {
+      setScanError(`No case or transit pass matching "${scanInput.trim()}"`);
     }
   }
 
@@ -106,17 +127,23 @@ export default function TransitAndCheckPostPanel({
   async function submitLoad(e) {
     e.preventDefault();
     if (!application?.permit) return;
+    const targetTotal = Math.max(1, Number(logCount || 1));
     const baseSpecies = application.permit.permittedTrees || [];
-    const speciesBreakdown = baseSpecies.map((s, idx) => ({
-      species: s.species,
-      logCount:
-        idx === 0
-          ? Math.max(1, Number(logCount) - baseSpecies.slice(1).reduce((a, b) => a + b.count, 0))
-          : s.count,
-    }));
+    let remaining = targetTotal;
+    const speciesBreakdown = baseSpecies.map((s, idx) => {
+      if (idx === baseSpecies.length - 1) {
+        return { species: s.species, logCount: Math.max(0, remaining) };
+      }
+      const allocated =
+        idx === 0 && targetTotal > application.permit.totalPermittedCount
+          ? s.count + (targetTotal - application.permit.totalPermittedCount)
+          : Math.min(remaining, Number(s.count || 0));
+      remaining -= allocated;
+      return { species: s.species, logCount: allocated };
+    }).filter((item) => item.logCount > 0);
 
     await onLogLoad(application.id, {
-      logCount: Number(logCount),
+      logCount: targetTotal,
       volumeCuFt: Number(volumeCuFt),
       speciesBreakdown,
       vehicleReg,
@@ -132,39 +159,50 @@ export default function TransitAndCheckPostPanel({
   const transitPass = application?.transitPass;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 animate-page-enter">
       {/* Executive Header, QR Scanner & Tabs */}
-      <div className="bg-[#FBF9F4] rounded-xl border border-[#D4CBB6] shadow-xs overflow-hidden">
-        <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#D4CBB6]/70">
+      <div className="bg-white rounded-2xl border border-[#DCE3DD] shadow-[0_1px_2px_rgba(15,41,30,0.05)] overflow-hidden">
+        <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#DCE3DD]">
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[#55643D]">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#2E6F40]">
               Transit &amp; Check-Post Console
             </div>
-            <h2 className="text-lg font-extrabold text-[#1E281B]">
+            <h2 className="text-lg font-extrabold text-[#0F1F18] tracking-tight">
               Load Examination, QR Transit Pass &amp; Border Clearance
             </h2>
           </div>
 
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={scanInput}
-              onChange={(e) => setScanInput(e.target.value)}
-              placeholder="Scan Pass ID (TP-KKH42-2026-0103) or TN-74-..."
-              className="px-3 py-1.5 text-xs bg-white border border-[#D4CBB6] rounded-lg w-60 font-mono"
-            />
-            <button
-              type="button"
-              onClick={handleQuickScan}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#3B492C] hover:bg-[#2A3623] text-[#FBF9F4] text-xs font-bold cursor-pointer"
-            >
-              <QrCode className="w-3.5 h-3.5 text-[#D9C598]" /> Lookup Pass
-            </button>
+          <div className="flex flex-col sm:items-end gap-1 w-full sm:w-auto">
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <input
+                type="text"
+                enterKeyHint="search"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                value={scanInput}
+                onChange={(e) => {
+                  setScanInput(e.target.value);
+                  if (scanError) setScanError('');
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleQuickScan();
+                }}
+                placeholder="Scan Pass ID (TP-KKH42-...) or TN-74-..."
+                className="kkh-input px-3 h-9 sm:h-8 text-xs min-w-0 flex-1 sm:w-64 font-mono"
+              />
+              <Button variant="primary" size="sm" onClick={handleQuickScan} className="shrink-0">
+                <QrCode className="w-3.5 h-3.5 text-[#74C365]" />
+                <span>Lookup</span>
+              </Button>
+            </div>
+            {scanError && (
+              <span className="text-[11px] font-medium text-[#A91101]">{scanError}</span>
+            )}
           </div>
         </div>
 
-        <div className="px-5 flex flex-wrap items-center justify-between bg-[#F5F1E8]">
-          <div className="flex gap-1">
+        <div className="px-4 sm:px-5 flex flex-wrap items-center justify-between bg-[#F7F8F5]">
+          <div className="flex gap-1 overflow-x-auto no-scrollbar max-w-full">
             {[
               { id: 'TRANSIT', label: 'Load Check & QR Transit Pass', icon: Scale },
               { id: 'GATE', label: 'Check-Post Gate & Customs Export', icon: Ship },
@@ -176,20 +214,20 @@ export default function TransitAndCheckPostPanel({
                   key={t.id}
                   type="button"
                   onClick={() => setTab(t.id)}
-                  className={`inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold border-b-2 transition cursor-pointer ${
+                  className={`btn-tactile inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? 'border-[#6F422B] text-[#1E281B] bg-[#FBF9F4]'
-                      : 'border-transparent text-[#55643D] hover:text-[#1E281B] hover:bg-[#FBF9F4]/60'
+                      ? 'border-[#0F291E] text-[#0F1F18] bg-white'
+                      : 'border-transparent text-[#4F6258] hover:text-[#0F1F18] hover:bg-white/60'
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${active ? 'text-[#6F422B]' : 'text-[#55643D]'}`} />
+                  <Icon className={`w-3.5 h-3.5 ${active ? 'text-[#2E6F40]' : 'text-[#4F6258]'}`} />
                   {t.label}
                 </button>
               );
             })}
           </div>
           {application && (
-            <div className="text-[11px] font-mono text-[#3B492C] font-bold py-2">
+            <div className="text-[11px] font-mono text-[#0F291E] font-bold py-2">
               {application.id} · {application.applicantName}
             </div>
           )}
@@ -197,12 +235,12 @@ export default function TransitAndCheckPostPanel({
       </div>
 
       {!application ? (
-        <div className="bg-[#FBF9F4] p-10 rounded-xl border border-[#D4CBB6] text-center text-sm text-[#55643D]">
+        <div className="bg-white p-10 rounded-2xl border border-[#DCE3DD] text-center text-sm text-[#4F6258]">
           Select an application from the Case Directory.
         </div>
       ) : !application.permit ? (
-        <div className="bg-[#6F422B]/10 border border-[#6F422B]/35 rounded-xl p-5 text-xs text-[#5A3421] flex items-start gap-2.5">
-          <AlertTriangle className="w-5 h-5 text-[#6F422B] shrink-0" />
+        <div className="bg-[#FEF3C7]/70 border border-[#F59E0B]/30 rounded-2xl p-5 text-xs text-[#92400E] flex items-start gap-2.5">
+          <AlertTriangle className="w-5 h-5 text-[#B45309] shrink-0" />
           <div>
             <strong>Cutting Permit Not Yet Issued for {application.id}</strong>
             <p className="mt-1">
@@ -218,20 +256,22 @@ export default function TransitAndCheckPostPanel({
           {/* AI Load vs. Permit Comparator Verdict */}
           {comparison && (
             <div
-              className={`rounded-xl border-2 p-4 shadow-xs ${
+              className={`rounded-2xl border-2 p-5 shadow-[0_1px_2px_rgba(17,30,21,0.05)] ${
                 comparison.status === 'CRITICAL_DISCREPANCY'
-                  ? 'bg-[#6F422B]/12 border-[#6F422B] text-[#4E2815]'
+                  ? 'bg-[#FEF2F2] border-[#A91101] text-[#7F0D01]'
                   : comparison.status === 'WARNING'
-                    ? 'bg-[#EAE3D2] border-[#6F422B]/60 text-[#1E281B]'
-                    : 'bg-[#EAE3D2]/80 border-[#3B492C] text-[#1E281B]'
+                    ? 'bg-[#FEF3C7]/75 border-[#B45309] text-[#78350F]'
+                    : 'bg-[#E8F7DF] border-[#15803D] text-[#162A1B]'
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 font-extrabold text-sm">
                   {comparison.status === 'COMPLIANT' ? (
-                    <CheckCircle2 className="w-5 h-5 text-[#3B492C]" />
+                    <CheckCircle2 className="w-5 h-5 text-[#15803D]" />
+                  ) : comparison.status === 'WARNING' ? (
+                    <AlertTriangle className="w-5 h-5 text-[#B45309]" />
                   ) : (
-                    <ShieldAlert className="w-5 h-5 text-[#6F422B]" />
+                    <ShieldAlert className="w-5 h-5 text-[#A91101]" />
                   )}
                   AI Load vs. Permit Comparator: {comparison.status.replace(/_/g, ' ')}
                 </div>
@@ -241,33 +281,33 @@ export default function TransitAndCheckPostPanel({
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3 text-xs">
-                <div className="bg-white/85 p-2.5 rounded-lg border border-black/10">
-                  <div className="text-[10px] text-slate-500 uppercase">Permitted Trees</div>
-                  <div className="font-extrabold text-sm tabular-nums">
+                <div className="bg-white p-3 rounded-xl border border-[#DCE3DD]">
+                  <div className="text-[10px] text-[#4F6258] font-bold uppercase">Permitted Trees</div>
+                  <div className="font-extrabold text-sm text-[#0F1F18] tabular-nums mt-0.5">
                     {comparison.permittedCount} trees
                   </div>
                 </div>
-                <div className="bg-white/85 p-2.5 rounded-lg border border-black/10">
-                  <div className="text-[10px] text-slate-500 uppercase">Logged Load Count</div>
+                <div className="bg-white p-3 rounded-xl border border-[#DCE3DD]">
+                  <div className="text-[10px] text-[#4F6258] font-bold uppercase">Logged Load Count</div>
                   <div
-                    className={`font-extrabold text-sm tabular-nums ${
-                      comparison.loadedLogs > comparison.permittedCount ? 'text-[#6F422B]' : ''
+                    className={`font-extrabold text-sm tabular-nums mt-0.5 ${
+                      comparison.loadedLogs > comparison.permittedCount ? 'text-[#A91101]' : 'text-[#111E15]'
                     }`}
                   >
                     {comparison.loadedLogs} logs
                   </div>
                 </div>
-                <div className="bg-white/85 p-2.5 rounded-lg border border-black/10">
-                  <div className="text-[10px] text-slate-500 uppercase">Volume vs Ceiling</div>
-                  <div className="font-extrabold text-sm tabular-nums">
+                <div className="bg-white p-3 rounded-xl border border-[#DCE3DD]">
+                  <div className="text-[10px] text-[#4F6258] font-bold uppercase">Volume vs Ceiling</div>
+                  <div className="font-extrabold text-sm text-[#0F1F18] tabular-nums mt-0.5">
                     {comparison.loadedVolumeCuFt} / {comparison.permittedVolumeCuFt} cu.ft (
                     {comparison.volumeVariancePct > 0 ? '+' : ''}
                     {comparison.volumeVariancePct}%)
                   </div>
                 </div>
-                <div className="bg-white/85 p-2.5 rounded-lg border border-black/10">
-                  <div className="text-[10px] text-slate-500 uppercase">Species Match</div>
-                  <div className="font-extrabold text-sm">
+                <div className="bg-white p-3 rounded-xl border border-[#DCE3DD]">
+                  <div className="text-[10px] text-[#4F6258] font-bold uppercase">Species Match</div>
+                  <div className="font-extrabold text-sm text-[#0F1F18] mt-0.5">
                     {comparison.speciesMatch ? '100% Match' : 'Mismatch Detected'}
                   </div>
                 </div>
@@ -293,34 +333,26 @@ export default function TransitAndCheckPostPanel({
               {/* Load Details Form */}
               <form
                 onSubmit={submitLoad}
-                className="bg-[#FBF9F4] rounded-xl border border-[#D4CBB6] shadow-xs p-5 space-y-3"
+                className="bg-white rounded-2xl border border-[#DCE3DD] shadow-[0_1px_2px_rgba(15,41,30,0.05)] p-5 space-y-3"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D4CBB6]/70 pb-2.5">
-                  <h3 className="text-sm font-bold text-[#1E281B] flex items-center gap-1.5">
-                    <Truck className="w-4 h-4 text-[#55643D]" />
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3DD] pb-2.5">
+                  <h3 className="text-sm font-bold text-[#0F1F18] flex items-center gap-1.5">
+                    <Truck className="w-4 h-4 text-[#2E6F40]" />
                     Site Load Examination &amp; Dispatch
                   </h3>
                   <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={fillCompliantLoad}
-                      className="text-[10px] px-2 py-0.5 rounded bg-[#EAE3D2] text-[#2A3623] border border-[#7C8A62] font-semibold cursor-pointer"
-                    >
+                    <Button variant="subtle" size="xs" pill onClick={fillCompliantLoad}>
                       Fill Compliant
-                    </button>
-                    <button
-                      type="button"
-                      onClick={fillExcessDiscrepancy}
-                      className="text-[10px] px-2 py-0.5 rounded bg-[#6F422B]/15 text-[#6F422B] border border-[#6F422B]/40 font-semibold cursor-pointer"
-                    >
+                    </Button>
+                    <Button variant="dangerSoft" size="xs" pill onClick={fillExcessDiscrepancy}>
                       Simulate +4 Overload
-                    </button>
+                    </Button>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#55643D] mb-0.5">
+                    <label className="block text-[11px] font-semibold text-[#4F6258] mb-0.5">
                       Loaded Log Count
                     </label>
                     <input
@@ -328,11 +360,11 @@ export default function TransitAndCheckPostPanel({
                       min={1}
                       value={logCount}
                       onChange={(e) => setLogCount(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-[#D4CBB6] bg-[#F5F1E8] rounded-lg tabular-nums"
+                      className="kkh-input w-full px-2.5 h-9 tabular-nums"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#55643D] mb-0.5">
+                    <label className="block text-[11px] font-semibold text-[#4F6258] mb-0.5">
                       Timber Volume (cu.ft)
                     </label>
                     <input
@@ -340,28 +372,28 @@ export default function TransitAndCheckPostPanel({
                       step="0.1"
                       value={volumeCuFt}
                       onChange={(e) => setVolumeCuFt(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-[#D4CBB6] bg-[#F5F1E8] rounded-lg tabular-nums"
+                      className="kkh-input w-full px-2.5 h-9 tabular-nums"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#55643D] mb-0.5">
+                    <label className="block text-[11px] font-semibold text-[#4F6258] mb-0.5">
                       Vehicle Registration
                     </label>
                     <input
                       type="text"
                       value={vehicleReg}
                       onChange={(e) => setVehicleReg(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-[#D4CBB6] bg-[#F5F1E8] rounded-lg font-mono"
+                      className="kkh-input w-full px-2.5 h-9 font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#55643D] mb-0.5">
+                    <label className="block text-[11px] font-semibold text-[#4F6258] mb-0.5">
                       Check-Post Route
                     </label>
                     <select
                       value={checkPostId}
                       onChange={(e) => setCheckPostId(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-[#D4CBB6] rounded-lg bg-[#F5F1E8]"
+                      className="kkh-input w-full px-2.5 h-9"
                     >
                       {(reference?.checkPosts || []).map((cp) => (
                         <option key={cp.id} value={cp.id}>
@@ -371,43 +403,44 @@ export default function TransitAndCheckPostPanel({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#55643D] mb-0.5">
+                    <label className="block text-[11px] font-semibold text-[#4F6258] mb-0.5">
                       Driver Name
                     </label>
                     <input
                       type="text"
                       value={driverName}
                       onChange={(e) => setDriverName(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-[#D4CBB6] bg-[#F5F1E8] rounded-lg"
+                      className="kkh-input w-full px-2.5 h-9"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#55643D] mb-0.5">
+                    <label className="block text-[11px] font-semibold text-[#4F6258] mb-0.5">
                       Driver License No.
                     </label>
                     <input
                       type="text"
                       value={driverLicense}
                       onChange={(e) => setDriverLicense(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-[#D4CBB6] bg-[#F5F1E8] rounded-lg font-mono"
+                      className="kkh-input w-full px-2.5 h-9 font-mono"
                     />
                   </div>
-                  <div className="col-span-2">
-                    <label className="block text-[11px] font-semibold text-[#55643D] mb-0.5">
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-semibold text-[#4F6258] mb-0.5">
                       Destination Sawmill / Depot / Port
                     </label>
                     <input
                       type="text"
                       value={destination}
                       onChange={(e) => setDestination(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-[#D4CBB6] bg-[#F5F1E8] rounded-lg"
+                      className="kkh-input w-full px-2.5 h-9"
                     />
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-1">
-                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#3B492C] cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" /> Attach Load Photo
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <label className="btn-tactile inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F291E] bg-[#EFF2ED] hover:bg-[#E2E8E2] border border-[#DCE3DD] px-3 h-8 rounded-[10px] cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Attach Load Photo</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -415,25 +448,21 @@ export default function TransitAndCheckPostPanel({
                       className="hidden"
                     />
                   </label>
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="px-4 py-2 rounded-lg bg-[#3B492C] hover:bg-[#2A3623] text-[#FBF9F4] text-xs font-bold cursor-pointer disabled:opacity-50"
-                  >
+                  <Button type="submit" variant="primary" size="md" disabled={busy}>
                     Run AI Load Check &amp; Issue Transit Pass
-                  </button>
+                  </Button>
                 </div>
               </form>
 
               {/* Digital Transit Pass & Simulated Live GPS Route */}
-              <div className="bg-[#FBF9F4] rounded-xl border border-[#D4CBB6] shadow-xs p-5 space-y-4">
-                <div className="flex items-center justify-between border-b border-[#D4CBB6]/70 pb-2.5">
-                  <h3 className="text-sm font-bold text-[#1E281B] flex items-center gap-1.5">
-                    <Navigation className="w-4 h-4 text-[#6F422B]" />
+              <div className="bg-white rounded-2xl border border-[#DCE3DD] shadow-[0_1px_2px_rgba(15,41,30,0.05)] p-5 space-y-4">
+                <div className="flex items-center justify-between border-b border-[#DCE3DD] pb-2.5">
+                  <h3 className="text-sm font-bold text-[#0F1F18] flex items-center gap-1.5">
+                    <Navigation className="w-4 h-4 text-[#2E6F40]" />
                     Digital Transit Pass &amp; Live GPS Route
                   </h3>
                   {transitPass && (
-                    <span className="font-mono text-xs font-bold text-[#2A3623] bg-[#EAE3D2] px-2 py-0.5 rounded border border-[#D4CBB6]">
+                    <span className="font-mono text-xs font-bold text-[#0F291E] bg-[#EFF2ED] px-2.5 py-0.5 rounded-md border border-[#DCE3DD]">
                       {transitPass.passId}
                     </span>
                   )}
@@ -455,30 +484,32 @@ export default function TransitAndCheckPostPanel({
                       />
                       <div className="text-xs space-y-1 flex-1">
                         <div>
-                          <span className="text-slate-500">Vehicle &amp; Driver:</span>{' '}
-                          <strong className="font-mono">{application.loadDetails?.vehicleReg}</strong>{' '}
+                          <span className="text-[#4F6258]">Vehicle &amp; Driver:</span>{' '}
+                          <strong className="font-mono text-[#0F1F18]">
+                            {application.loadDetails?.vehicleReg}
+                          </strong>{' '}
                           ({application.loadDetails?.driverName})
                         </div>
                         <div>
-                          <span className="text-slate-500">Origin:</span>{' '}
+                          <span className="text-[#4F6258]">Origin:</span>{' '}
                           <strong>{transitPass.origin}</strong>
                         </div>
                         <div>
-                          <span className="text-slate-500">Check-Post:</span>{' '}
+                          <span className="text-[#4F6258]">Check-Post:</span>{' '}
                           <strong>{transitPass.checkPostName}</strong>
                         </div>
                         <div>
-                          <span className="text-slate-500">Destination:</span>{' '}
+                          <span className="text-[#4F6258]">Destination:</span>{' '}
                           <strong>{transitPass.destination}</strong>
                         </div>
-                        <div className="font-mono text-[11px] text-[#3B492C] flex items-center gap-1">
+                        <div className="font-mono text-[11px] text-[#15803D] font-semibold flex items-center gap-1">
                           <MapPin className="w-3.5 h-3.5" /> Live Ping: {transitPass.currentGps}
                         </div>
                       </div>
                     </div>
 
-                    <div className="bg-[#F5F1E8] border border-[#D4CBB6] rounded-lg p-3">
-                      <div className="text-[10px] font-bold uppercase text-[#55643D] mb-2">
+                    <div className="bg-[#F7F8F5] border border-[#DCE3DD] rounded-xl p-3">
+                      <div className="text-[10px] font-bold uppercase text-[#4F6258] mb-2">
                         Kanniyakumari Corridor GPS Telemetry ({transitPass.routeProgressPct}% complete)
                       </div>
                       <svg viewBox="0 0 420 68" className="w-full h-16">
@@ -487,7 +518,7 @@ export default function TransitAndCheckPostPanel({
                           y1="26"
                           x2="390"
                           y2="26"
-                          stroke="#D4CBB6"
+                          stroke="#DCE3DD"
                           strokeWidth="4"
                           strokeLinecap="round"
                         />
@@ -496,28 +527,28 @@ export default function TransitAndCheckPostPanel({
                           y1="26"
                           x2={30 + (360 * transitPass.routeProgressPct) / 100}
                           y2="26"
-                          stroke={comparison?.status === 'CRITICAL_DISCREPANCY' ? '#6F422B' : '#3B492C'}
+                          stroke={comparison?.status === 'CRITICAL_DISCREPANCY' ? '#A91101' : '#15803D'}
                           strokeWidth="4"
                           strokeLinecap="round"
                         />
-                        <circle cx="30" cy="26" r="7" fill="#2A3623" />
-                        <circle cx="220" cy="26" r="7" fill="#6F422B" />
-                        <circle cx="390" cy="26" r="7" fill="#2A3623" />
+                        <circle cx="30" cy="26" r="7" fill="#162A1B" />
+                        <circle cx="220" cy="26" r="7" fill="#B45309" />
+                        <circle cx="390" cy="26" r="7" fill="#162A1B" />
                         <circle
                           cx={30 + (360 * transitPass.routeProgressPct) / 100}
                           cy="26"
                           r="9"
-                          fill={comparison?.status === 'CRITICAL_DISCREPANCY' ? '#6F422B' : '#7C8A62'}
-                          stroke="#FBF9F4"
+                          fill={comparison?.status === 'CRITICAL_DISCREPANCY' ? '#A91101' : '#4A5D23'}
+                          stroke="#162A1B"
                           strokeWidth="2"
                         />
-                        <text x="12" y="52" fontSize="9" fill="#1E281B" fontWeight="600">
+                        <text x="12" y="52" fontSize="9" fill="#0F1F18" fontWeight="600">
                           Cutting Site
                         </text>
-                        <text x="180" y="52" fontSize="9" fill="#6F422B" fontWeight="700">
+                        <text x="180" y="52" fontSize="9" fill="#B45309" fontWeight="700">
                           Check-Post Gate
                         </text>
-                        <text x="342" y="52" fontSize="9" fill="#1E281B" fontWeight="600">
+                        <text x="342" y="52" fontSize="9" fill="#0F1F18" fontWeight="600">
                           Destination
                         </text>
                       </svg>
@@ -532,7 +563,7 @@ export default function TransitAndCheckPostPanel({
                     )}
                   </div>
                 ) : (
-                  <div className="py-12 text-center text-xs text-slate-500">
+                  <div className="py-12 text-center text-xs text-[#4F6258]">
                     Log load details on the left to generate a QR Digital Transit Pass &amp; Live GPS
                     route.
                   </div>
@@ -544,16 +575,16 @@ export default function TransitAndCheckPostPanel({
           {tab === 'GATE' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               {/* Check-Post Officer Verification */}
-              <div className="bg-[#FBF9F4] rounded-xl border border-[#D4CBB6] shadow-xs p-5 space-y-3">
-                <h3 className="text-sm font-bold text-[#1E281B] border-b border-[#D4CBB6]/70 pb-2.5">
+              <div className="bg-white rounded-2xl border border-[#DCE3DD] shadow-[0_1px_2px_rgba(15,41,30,0.05)] p-5 space-y-3">
+                <h3 className="text-sm font-bold text-[#0F1F18] border-b border-[#DCE3DD] pb-2.5">
                   Check-Post &amp; Transit Inspector Verification Desk
                 </h3>
                 {application.checkPostVerification && (
-                  <div className="p-3 rounded-lg bg-[#EAE3D2]/70 border border-[#7C8A62] text-xs">
+                  <div className="p-3 rounded-xl bg-[#E8F7DF] border border-[#15803D]/25 text-xs text-[#0F291E]">
                     <strong>Latest Gate Log:</strong> {application.checkPostVerification.status} at{' '}
                     {application.checkPostVerification.checkPostName} by{' '}
                     {application.checkPostVerification.inspectorName}
-                    <div className="text-slate-600 mt-0.5">
+                    <div className="text-[#4F6258] mt-0.5">
                       {application.checkPostVerification.remarks}
                     </div>
                   </div>
@@ -561,13 +592,13 @@ export default function TransitAndCheckPostPanel({
 
                 <div className="space-y-3 text-xs">
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#55643D] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#4F6258] mb-1">
                       Inspecting Check-Post
                     </label>
                     <select
                       value={cpSelect}
                       onChange={(e) => setCpSelect(e.target.value)}
-                      className="w-full px-3 py-2 border border-[#D4CBB6] rounded-lg bg-[#F5F1E8]"
+                      className="kkh-input w-full px-3 h-9"
                     >
                       {(reference?.checkPosts || []).map((cp) => (
                         <option key={cp.id} value={cp.id}>
@@ -577,7 +608,7 @@ export default function TransitAndCheckPostPanel({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#55643D] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#4F6258] mb-1">
                       Gate Inspection Remarks
                     </label>
                     <textarea
@@ -585,12 +616,13 @@ export default function TransitAndCheckPostPanel({
                       value={cpRemarks}
                       onChange={(e) => setCpRemarks(e.target.value)}
                       placeholder="Physical log count tally, seal number, or violation findings..."
-                      className="w-full px-3 py-2 border border-[#D4CBB6] bg-[#F5F1E8] rounded-lg"
+                      className="kkh-input w-full px-3 py-2"
                     />
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
+                      size="sm"
                       disabled={busy || !transitPass}
                       onClick={() =>
                         onVerifyCheckPost(application.id, {
@@ -599,12 +631,12 @@ export default function TransitAndCheckPostPanel({
                           remarks: cpRemarks || 'Load matched permit; cleared to proceed.',
                         })
                       }
-                      className="px-3.5 py-2 rounded-lg bg-[#3B492C] hover:bg-[#2A3623] text-[#FBF9F4] font-bold cursor-pointer disabled:opacity-50"
                     >
                       Mark Cleared
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       disabled={busy || !transitPass}
                       onClick={() =>
                         onVerifyCheckPost(application.id, {
@@ -613,12 +645,12 @@ export default function TransitAndCheckPostPanel({
                           remarks: cpRemarks || 'Vehicle detained for timber scaling.',
                         })
                       }
-                      className="px-3.5 py-2 rounded-lg bg-[#EAE3D2] hover:bg-[#D4CBB6] text-[#1E281B] font-bold cursor-pointer disabled:opacity-50"
                     >
                       Detain for Inspection
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
+                      variant="dangerSoft"
+                      size="sm"
                       disabled={busy || !transitPass}
                       onClick={() =>
                         onVerifyCheckPost(application.id, {
@@ -627,10 +659,9 @@ export default function TransitAndCheckPostPanel({
                           remarks: cpRemarks || 'Violation flagged at check-post.',
                         })
                       }
-                      className="px-3.5 py-2 rounded-lg bg-[#6F422B]/15 hover:bg-[#6F422B]/25 text-[#6F422B] font-bold cursor-pointer disabled:opacity-50"
                     >
                       Flag Violation
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </div>
@@ -648,21 +679,21 @@ export default function TransitAndCheckPostPanel({
                     status: 'VERIFIED',
                   });
                 }}
-                className="bg-[#FBF9F4] rounded-xl border border-[#D4CBB6] shadow-xs p-5 space-y-3"
+                className="bg-white rounded-2xl border border-[#DCE3DD] shadow-[0_1px_2px_rgba(15,41,30,0.05)] p-5 space-y-3"
               >
-                <h3 className="text-sm font-bold text-[#1E281B] flex items-center gap-1.5 border-b border-[#D4CBB6]/70 pb-2.5">
-                  <Ship className="w-4 h-4 text-[#6F422B]" />
+                <h3 className="text-sm font-bold text-[#0F1F18] flex items-center gap-1.5 border-b border-[#DCE3DD] pb-2.5">
+                  <Ship className="w-4 h-4 text-[#2E6F40]" />
                   Import / Export &amp; Port / Border Clearance
                 </h3>
-                <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#55643D] mb-0.5">
+                    <label className="block text-[11px] font-semibold text-[#4F6258] mb-0.5">
                       Movement Type
                     </label>
                     <select
                       value={ieType}
                       onChange={(e) => setIeType(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-[#D4CBB6] rounded-lg bg-[#F5F1E8]"
+                      className="kkh-input w-full px-2.5 h-9"
                     >
                       <option>Export / Port Dispatch</option>
                       <option>Interstate Transit (TN-KL)</option>
@@ -670,58 +701,54 @@ export default function TransitAndCheckPostPanel({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#55643D] mb-0.5">
+                    <label className="block text-[11px] font-semibold text-[#4F6258] mb-0.5">
                       Customs / Port Bill No.
                     </label>
                     <input
                       type="text"
                       value={ieBill}
                       onChange={(e) => setIeBill(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-[#D4CBB6] bg-[#F5F1E8] rounded-lg font-mono"
+                      className="kkh-input w-full px-2.5 h-9 font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#55643D] mb-0.5">
+                    <label className="block text-[11px] font-semibold text-[#4F6258] mb-0.5">
                       Certificate of Origin Ref
                     </label>
                     <input
                       type="text"
                       value={ieOrigin}
                       onChange={(e) => setIeOrigin(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-[#D4CBB6] bg-[#F5F1E8] rounded-lg font-mono"
+                      className="kkh-input w-full px-2.5 h-9 font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#55643D] mb-0.5">
+                    <label className="block text-[11px] font-semibold text-[#4F6258] mb-0.5">
                       Port / Border Gate
                     </label>
                     <input
                       type="text"
                       value={iePort}
                       onChange={(e) => setIePort(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-[#D4CBB6] bg-[#F5F1E8] rounded-lg"
+                      className="kkh-input w-full px-2.5 h-9"
                     />
                   </div>
-                  <div className="col-span-2">
-                    <label className="block text-[11px] font-semibold text-[#55643D] mb-0.5">
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-semibold text-[#4F6258] mb-0.5">
                       Destination Delivery / Weighbridge Evidence
                     </label>
                     <input
                       type="text"
                       value={ieEvidence}
                       onChange={(e) => setIeEvidence(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-[#D4CBB6] bg-[#F5F1E8] rounded-lg"
+                      className="kkh-input w-full px-2.5 h-9"
                     />
                   </div>
                 </div>
                 <div className="flex justify-end pt-1">
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="px-4 py-2 rounded-lg bg-[#6F422B] hover:bg-[#5A3421] text-[#FBF9F4] text-xs font-bold cursor-pointer"
-                  >
+                  <Button type="submit" variant="primary" size="md" disabled={busy}>
                     Attach Customs &amp; Origin Docs
-                  </button>
+                  </Button>
                 </div>
               </form>
             </div>

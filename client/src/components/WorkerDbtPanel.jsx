@@ -6,9 +6,9 @@ import {
   CheckCircle2,
   AlertCircle,
   IndianRupee,
-  Save,
   ShieldAlert,
 } from 'lucide-react';
+import Button from './ui/Button';
 
 export default function WorkerDbtPanel({
   application,
@@ -68,6 +68,7 @@ export default function WorkerDbtPanel({
       i === idx ? { ...w, safety: { ...w.safety, [field]: !w.safety?.[field] } } : w
     );
     setWorkers(updated);
+    onSaveWorkers(updated);
   }
 
   function removeWorker(idx) {
@@ -77,32 +78,32 @@ export default function WorkerDbtPanel({
   }
 
   return (
-    <div className="bg-[#FBF9F4] rounded-xl border border-[#D4CBB6] shadow-xs overflow-hidden">
+    <div className="bg-white rounded-2xl border border-[#DCE3DD] shadow-[0_1px_2px_rgba(15,41,30,0.05)] overflow-hidden animate-page-enter">
       {/* Clean Enterprise Card Header */}
-      <div className="px-5 py-3.5 border-b border-[#D4CBB6]/70 flex flex-wrap items-center justify-between gap-3 bg-[#FBF9F4]">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-[#EAE3D2] text-[#3B492C] flex items-center justify-center shrink-0">
+      <div className="px-5 py-4 border-b border-[#DCE3DD] flex flex-wrap items-center justify-between gap-3 bg-white">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-[#EFF2ED] border border-[#DCE3DD] text-[#0F291E] flex items-center justify-center shrink-0">
             <HardHat className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-[#1E281B]">
+            <h3 className="text-sm font-bold text-[#0F1F18]">
               Worker Safety Roster &amp; PFMS Direct Benefit Transfer (DBT)
             </h3>
-            <p className="text-[11px] text-[#55643D]">
+            <p className="text-[11px] text-[#4F6258]">
               Mandatory pre-permit safety verification and post-cutting direct wage disbursement
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2 text-xs">
-          <span className="px-2.5 py-1 rounded-lg bg-[#F5F1E8] border border-[#D4CBB6] text-[#1E281B] font-semibold tabular-nums">
+          <span className="px-2.5 py-1 rounded-full bg-[#F7F8F5] border border-[#DCE3DD] text-[#0F1F18] font-semibold tabular-nums">
             Crew: {workers.length}
           </span>
           {allSafe ? (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EAE3D2] text-[#2A3623] border border-[#7C8A62] font-semibold">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#E8F7DF] text-[#15803D] border border-[#15803D]/25 font-semibold">
               <CheckCircle2 className="w-3.5 h-3.5" /> Safety Ready
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#6F422B] text-[#FBF9F4] font-semibold">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#A91101] text-white font-semibold">
               <ShieldAlert className="w-3.5 h-3.5" /> Safety Incomplete
             </span>
           )}
@@ -111,8 +112,8 @@ export default function WorkerDbtPanel({
 
       <div className="p-5 space-y-4">
         {!allSafe && (
-          <div className="p-3 rounded-lg bg-[#6F422B]/10 border border-[#6F422B]/30 text-xs text-[#5A3421] flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 text-[#6F422B] shrink-0 mt-0.5" />
+          <div className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#A91101] flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 text-[#A91101] shrink-0 mt-0.5" />
             <div>
               <strong>Mandatory Pre-Permit Gate:</strong> Verified ID, Helmet, First-Aid Kit, and
               Active Accident Insurance must be confirmed for every worker before Sub-Collector
@@ -121,10 +122,10 @@ export default function WorkerDbtPanel({
           </div>
         )}
 
-        <div className="overflow-x-auto border border-[#D4CBB6] rounded-xl">
+        <div className="overflow-x-auto border border-[#DCE3DD] rounded-xl">
           <table className="w-full text-xs text-left border-collapse">
             <thead>
-              <tr className="bg-[#EAE3D2]/70 border-b border-[#D4CBB6] text-[#3B492C] uppercase text-[10px]">
+              <tr className="bg-[#EFF2ED] border-b border-[#DCE3DD] text-[#4F6258] uppercase text-[10px]">
                 <th className="py-2.5 px-3">Worker &amp; ID</th>
                 <th className="py-2.5 px-3">Role &amp; Contacts</th>
                 <th className="py-2.5 px-3">Safety &amp; Insurance</th>
@@ -133,19 +134,19 @@ export default function WorkerDbtPanel({
                 {!readOnly && <th className="py-2.5 px-3 text-right">Remove</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#D4CBB6]/60">
+            <tbody className="divide-y divide-[#DCE3DD]">
               {workers.map((w, idx) => (
-                <tr key={w.id} className="align-top hover:bg-[#EAE3D2]/25">
+                <tr key={w.id} className="align-top hover:bg-[#F7F8F5]">
                   <td className="py-3 px-3">
-                    <div className="font-bold text-[#1E281B]">{w.name}</div>
-                    <div className="font-mono text-[11px] text-[#55643D]">{w.verifiedId}</div>
+                    <div className="font-bold text-[#0F1F18]">{w.name}</div>
+                    <div className="font-mono text-[11px] text-[#4F6258]">{w.verifiedId}</div>
                   </td>
                   <td className="py-3 px-3">
-                    <span className="inline-block px-2 py-0.5 rounded-md bg-[#EAE3D2] text-[#2A3623] font-semibold text-[11px]">
+                    <span className="inline-block px-2 py-0.5 rounded-md bg-[#EFF2ED] text-[#0F291E] font-semibold text-[11px]">
                       {w.role}
                     </span>
-                    <div className="text-[11px] text-slate-600 mt-1">Ph: {w.phone}</div>
-                    <div className="text-[10px] text-slate-500">Emerg: {w.emergencyContact}</div>
+                    <div className="text-[11px] text-[#4F6258] mt-1">Ph: {w.phone}</div>
+                    <div className="text-[10px] text-[#4F6258]/80">Emerg: {w.emergencyContact}</div>
                   </td>
                   <td className="py-3 px-3">
                     <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
@@ -164,11 +165,13 @@ export default function WorkerDbtPanel({
                             disabled={readOnly}
                             checked={Boolean(w.safety?.[key])}
                             onChange={() => toggleSafety(idx, key)}
-                            className="accent-[#3B492C]"
+                            className="accent-[#0F291E]"
                           />
                           <span
                             className={
-                              w.safety?.[key] ? 'text-[#2A3623] font-medium' : 'text-[#6F422B] font-semibold'
+                              w.safety?.[key]
+                                ? 'text-[#0F1F18] font-medium'
+                                : 'text-[#A91101] font-semibold'
                             }
                           >
                             {label}
@@ -178,7 +181,7 @@ export default function WorkerDbtPanel({
                     </div>
                   </td>
                   <td className="py-3 px-3">
-                    <div className="font-bold text-[#1E281B] flex items-center gap-0.5 tabular-nums">
+                    <div className="font-bold text-[#0F1F18] flex items-center gap-0.5 tabular-nums">
                       <IndianRupee className="w-3 h-3" />
                       {Number(w.wageAmount || 0).toLocaleString('en-IN')}
                     </div>
@@ -189,30 +192,31 @@ export default function WorkerDbtPanel({
                         onChange={(e) =>
                           onUpdateDbt(w.id, { attendanceMarked: e.target.checked })
                         }
-                        className="accent-[#3B492C]"
+                        className="accent-[#0F291E]"
                       />
                       <span>Site Attendance</span>
                     </label>
                   </td>
                   <td className="py-3 px-3">
                     <span
-                      className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-semibold ${
+                      className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
                         w.dbtStatus === 'Credited via PFMS/DBT'
-                          ? 'bg-[#EAE3D2] text-[#2A3623] border border-[#7C8A62]'
+                          ? 'bg-[#E8F7DF] text-[#15803D] border border-[#15803D]/25'
                           : w.dbtStatus === 'Initiated'
-                            ? 'bg-[#6F422B]/15 text-[#6F422B]'
-                            : 'bg-[#D4CBB6]/45 text-[#1E281B]'
+                            ? 'bg-[#FEF3C7] text-[#92400E]'
+                            : 'bg-[#EFF2ED] text-[#4F6258]'
                       }`}
                     >
                       {w.dbtStatus}
                     </span>
                     {w.dbtRef && (
-                      <div className="font-mono text-[10px] text-[#55643D] mt-0.5">{w.dbtRef}</div>
+                      <div className="font-mono text-[10px] text-[#4F6258] mt-0.5">{w.dbtRef}</div>
                     )}
                     {w.dbtStatus !== 'Credited via PFMS/DBT' && (
-                      <div className="mt-1">
-                        <button
-                          type="button"
+                      <div className="mt-1.5">
+                        <Button
+                          variant="subtle"
+                          size="xs"
                           disabled={busy}
                           onClick={() =>
                             onUpdateDbt(w.id, {
@@ -220,30 +224,29 @@ export default function WorkerDbtPanel({
                               dbtStatus: 'Credited via PFMS/DBT',
                             })
                           }
-                          className="text-[11px] font-bold text-[#3B492C] hover:text-[#6F422B] hover:underline cursor-pointer"
                         >
                           Disburse PFMS DBT →
-                        </button>
+                        </Button>
                       </div>
                     )}
                   </td>
                   {!readOnly && (
                     <td className="py-3 px-3 text-right">
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
+                        size="xs"
                         onClick={() => removeWorker(idx)}
-                        className="p-1 text-[#7C8A62] hover:text-[#6F422B] cursor-pointer"
                         title="Remove worker"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                        <Trash2 className="w-3.5 h-3.5 text-[#A91101]" />
+                      </Button>
                     </td>
                   )}
                 </tr>
               ))}
               {workers.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="py-6 text-center text-slate-500">
+                  <td colSpan={6} className="py-6 text-center text-[#4F6258]">
                     No workers registered yet. Add cutting crew below.
                   </td>
                 </tr>
@@ -253,33 +256,29 @@ export default function WorkerDbtPanel({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-          <div className="text-[#55643D] tabular-nums">
+          <div className="text-[#4F6258] tabular-nums">
             Total Wage Pool:{' '}
-            <strong className="text-[#1E281B]">₹{totalWages.toLocaleString('en-IN')}</strong> · DBT
+            <strong className="text-[#0F1F18]">₹{totalWages.toLocaleString('en-IN')}</strong> · DBT
             Credited:{' '}
-            <strong className="text-[#3B492C]">
+            <strong className="text-[#15803D]">
               {creditedCount}/{workers.length}
             </strong>
           </div>
           {!readOnly && workers.length > 0 && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => onSaveWorkers(workers)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#3B492C] hover:bg-[#2A3623] text-[#FBF9F4] font-semibold cursor-pointer disabled:opacity-50"
-            >
-              <Save className="w-3.5 h-3.5" /> Save Safety Checklist
-            </button>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#2E6F40]">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              Safety &amp; DBT updates sync automatically
+            </span>
           )}
         </div>
 
         {!readOnly && (
           <form
             onSubmit={handleAddWorker}
-            className="bg-[#F5F1E8] border border-[#D4CBB6] rounded-xl p-3.5 grid grid-cols-1 sm:grid-cols-6 gap-2.5 items-end"
+            className="bg-[#F7F8F5] border border-[#DCE3DD] rounded-xl p-4 grid grid-cols-1 sm:grid-cols-6 gap-2.5 items-end"
           >
             <div>
-              <label className="block text-[10px] font-bold uppercase text-[#3B492C] mb-1">
+              <label className="block text-[10px] font-bold uppercase text-[#4F6258] mb-1">
                 Full Name *
               </label>
               <input
@@ -288,11 +287,11 @@ export default function WorkerDbtPanel({
                 placeholder="e.g. K. Senthil"
                 value={newWorker.name}
                 onChange={(e) => setNewWorker({ ...newWorker, name: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs bg-[#FBF9F4] border border-[#D4CBB6] rounded-lg"
+                className="kkh-input w-full px-2.5 h-9 text-xs"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold uppercase text-[#3B492C] mb-1">
+              <label className="block text-[10px] font-bold uppercase text-[#4F6258] mb-1">
                 Verified ID *
               </label>
               <input
@@ -301,25 +300,25 @@ export default function WorkerDbtPanel({
                 placeholder="ESHRAM-TN-..."
                 value={newWorker.verifiedId}
                 onChange={(e) => setNewWorker({ ...newWorker, verifiedId: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs bg-[#FBF9F4] border border-[#D4CBB6] rounded-lg"
+                className="kkh-input w-full px-2.5 h-9 text-xs"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold uppercase text-[#3B492C] mb-1">Phone</label>
+              <label className="block text-[10px] font-bold uppercase text-[#4F6258] mb-1">Phone</label>
               <input
                 type="text"
                 placeholder="94430 XXXXX"
                 value={newWorker.phone}
                 onChange={(e) => setNewWorker({ ...newWorker, phone: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs bg-[#FBF9F4] border border-[#D4CBB6] rounded-lg"
+                className="kkh-input w-full px-2.5 h-9 text-xs"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold uppercase text-[#3B492C] mb-1">Role</label>
+              <label className="block text-[10px] font-bold uppercase text-[#4F6258] mb-1">Role</label>
               <select
                 value={newWorker.role}
                 onChange={(e) => setNewWorker({ ...newWorker, role: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs bg-[#FBF9F4] border border-[#D4CBB6] rounded-lg"
+                className="kkh-input w-full px-2.5 h-9 text-xs"
               >
                 <option value="Cutter">Cutter</option>
                 <option value="Loader">Loader</option>
@@ -327,7 +326,7 @@ export default function WorkerDbtPanel({
               </select>
             </div>
             <div>
-              <label className="block text-[10px] font-bold uppercase text-[#3B492C] mb-1">
+              <label className="block text-[10px] font-bold uppercase text-[#4F6258] mb-1">
                 Emergency Contact
               </label>
               <input
@@ -335,16 +334,13 @@ export default function WorkerDbtPanel({
                 placeholder="Kin Name & Phone"
                 value={newWorker.emergencyContact}
                 onChange={(e) => setNewWorker({ ...newWorker, emergencyContact: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs bg-[#FBF9F4] border border-[#D4CBB6] rounded-lg"
+                className="kkh-input w-full px-2.5 h-9 text-xs"
               />
             </div>
-            <button
-              type="submit"
-              disabled={busy}
-              className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg bg-[#6F422B] hover:bg-[#5A3421] text-[#FBF9F4] text-xs font-bold cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" /> Add Worker
-            </button>
+            <Button type="submit" variant="accent" size="sm" className="h-9" disabled={busy}>
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Worker</span>
+            </Button>
           </form>
         )}
       </div>

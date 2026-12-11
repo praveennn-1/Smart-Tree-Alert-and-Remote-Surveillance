@@ -2,33 +2,226 @@
 
 @layer base {
   :root {
-    --cm-linen: #f5f1e8;
-    --cm-ivory: #fbf9f4;
-    --cm-oat: #eae3d2;
-    --cm-stone: #d4cbb6;
-    --cm-ink: #1e281b;
-    --cm-olive-dark: #2a3623;
-    --cm-olive: #3b492c;
-    --cm-moss: #55643d;
-    --cm-sage: #7c8a62;
-    --cm-wheat: #d9c598;
-    --cm-terracotta: #6f422b;
+    /* Core Evergreen Forest & Surface Tokens (Matte — Zero Glow) */
+    --kkh-forest: #162a1b;
+    --kkh-forest-hover: #213e28;
+    --kkh-leaf: #4a5d23;
+    --kkh-leaf-hover: #3c4c1c;
+    --kkh-emerald: #2e6f40;
+    --kkh-smoky: #b3bab4;
+    --kkh-nutmeg: #7e4528;
+    --kkh-nutmeg-hover: #673820;
+    --kkh-bg: #f7f8f5;
+    --kkh-surface: #ffffff;
+    --kkh-surface-muted: #eff2ed;
+    --kkh-ink: #111e15;
+    --kkh-ink-muted: #4f6258;
+    --kkh-border: #dce3dd;
+    --kkh-success: #15803d;
+    --kkh-warning: #b45309;
+    --kkh-error: #a91101;
+
+    /* Motion Curves (Emil Design Engineering) */
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
   }
 
   body {
-    font-family: "Inter", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background-color: var(--cm-linen);
-    color: var(--cm-ink);
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: var(--kkh-bg);
+    color: var(--kkh-ink);
+  }
+
+  button,
+  a,
+  [role="button"],
+  select {
+    touch-action: manipulation;
+  }
+
+  button,
+  [role="button"] {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 }
 
-.font-display {
-  font-family: "Oswald", "DIN Condensed", "Arial Narrow", "Inter", sans-serif;
-  letter-spacing: -0.02em;
+.font-editorial {
+  font-family: "Instrument Serif", Georgia, serif;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Hide horizontal scrollbar on touch nav & pill strips */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Tactile SaaS Button Mechanics (exact properties, never `all`) */
+.btn-tactile {
+  transition:
+    transform 150ms var(--ease-out),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.btn-tactile:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card-interactive {
+    transition:
+      transform 200ms var(--ease-out),
+      box-shadow 200ms var(--ease-out),
+      border-color 160ms ease;
+  }
+  .card-interactive:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(17, 30, 21, 0.08);
+    border-color: #b8c7be;
+  }
+}
+
+/* GPU-only Entrances (never scale(0), never ease-in) */
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes modalEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes toastEnter {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes staggerReveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-page-enter {
+  animation: pageEnter 240ms var(--ease-out) both;
+}
+
+.animate-modal-enter {
+  animation: modalEnter 220ms var(--ease-out) both;
+}
+
+.animate-toast-enter {
+  animation: toastEnter 220ms var(--ease-out) both;
+}
+
+.animate-stagger {
+  animation: staggerReveal 260ms var(--ease-out) both;
+}
+
+.stagger-1 { animation-delay: 0ms; }
+.stagger-2 { animation-delay: 45ms; }
+.stagger-3 { animation-delay: 90ms; }
+.stagger-4 { animation-delay: 135ms; }
+.stagger-5 { animation-delay: 180ms; }
+.stagger-6 { animation-delay: 225ms; }
+
+/* Form Input Standard Focus Treatment */
+.kkh-input {
+  background-color: #ffffff;
+  border: 1px solid #dce3dd;
+  border-radius: 8px;
+  color: #111e15;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    background-color 150ms ease;
+}
+
+.kkh-input:focus {
+  outline: none;
+  border-color: #162a1b;
+  box-shadow: 0 0 0 2px rgba(22, 42, 27, 0.1);
+}
+
+/* Prevent iOS auto-zoom when focusing inputs/selects on touch screens */
+@media (pointer: coarse) {
+  .kkh-input,
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* Reduced Motion Respect */
+@media (prefers-reduced-motion: reduce) {
+  .animate-page-enter,
+  .animate-modal-enter,
+  .animate-toast-enter,
+  .animate-stagger {
+    animation: fadeGentle 160ms ease both;
+  }
+  .btn-tactile:active:not(:disabled),
+  .card-interactive:hover {
+    transform: none;
+  }
+}
+
+@keyframes fadeGentle {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @media print {
@@ -37,11 +230,11 @@
   }
   body {
     background: #ffffff !important;
-    color: #1e281b !important;
+    color: #111e15 !important;
   }
   .print-sheet {
     box-shadow: none !important;
-    border: 1px solid #2a3623 !important;
+    border: 1px solid #162a1b !important;
     margin: 0 !important;
     width: 100% !important;
     max-width: 100% !important;

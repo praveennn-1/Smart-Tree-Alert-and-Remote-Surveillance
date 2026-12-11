@@ -10,7 +10,7 @@ export default function QrCodeBox({ value, size = 128, label }) {
     QRCode.toDataURL(payload, {
       width: size * 2,
       margin: 1,
-      color: { dark: '#1E281B', light: '#FBF9F4' },
+      color: { dark: '#162A1B', light: '#FFFFFF' },
     })
       .then((url) => {
         if (active) setSrc(url);
@@ -22,24 +22,24 @@ export default function QrCodeBox({ value, size = 128, label }) {
   }, [value, size]);
 
   return (
-    <div className="inline-flex flex-col items-center bg-[#FBF9F4] border border-[#D4CBB6] rounded-lg p-2 shadow-xs">
+    <div className="inline-flex flex-col items-center bg-white border border-[#DCE3DD] rounded-xl p-2.5 shadow-[0_1px_2px_rgba(15,41,30,0.05)]">
       {src ? (
         <img
           src={src}
           alt={label || 'QR Code'}
           style={{ width: size, height: size }}
-          className="rounded"
+          className="rounded-md"
         />
       ) : (
         <div
           style={{ width: size, height: size }}
-          className="bg-[#EAE3D2] animate-pulse rounded flex items-center justify-center text-[10px] text-[#3B492C]"
+          className="bg-[#EFF2ED] animate-pulse rounded-md flex items-center justify-center text-[10px] text-[#4F6258]"
         >
           QR...
         </div>
       )}
       {label && (
-        <span className="mt-1 text-[10px] font-mono font-semibold text-[#1E281B] tracking-tight">
+        <span className="mt-1.5 text-[10px] font-mono font-bold text-[#0F1F18] tracking-tight">
           {label}
         </span>
       )}

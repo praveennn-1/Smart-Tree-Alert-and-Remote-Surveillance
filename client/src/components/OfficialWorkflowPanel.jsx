@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ShieldCheck,
   Shuffle,
   CheckCircle2,
   XCircle,
   PauseCircle,
-  FileBadge,
   Printer,
   Lock,
   Trees,
@@ -17,6 +16,9 @@ import {
 import AiTreeAnalyzerCard from './AiTreeAnalyzerCard';
 import WorkerDbtPanel from './WorkerDbtPanel';
 import QrCodeBox from './QrCodeBox';
+import Button from './ui/Button';
+import { StatusBadge } from './ui/Badge';
+import TreeHandsLogo from './ui/TreeHandsLogo';
 
 const STAGES = [
   { key: 'SUBMITTED', label: 'Submitted' },
@@ -46,6 +48,7 @@ function getStageProgress(app) {
 export default function OfficialWorkflowPanel({
   application,
   officialPersona,
+  onSelectPersona,
   onAssignInspector,
   onToggleForest,
   onAdvance,
@@ -59,9 +62,14 @@ export default function OfficialWorkflowPanel({
   const [remarks, setRemarks] = useState('');
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    setRemarks('');
+    setError('');
+  }, [application?.id]);
+
   if (!application) {
     return (
-      <div className="bg-[#FBF9F4] p-10 rounded-xl border border-[#D4CBB6] text-center text-sm text-[#55643D]">
+      <div className="bg-white p-10 rounded-2xl border border-[#DCE3DD] text-center text-sm text-[#4F6258]">
         Select an application from the Case Directory to inspect and sign.
       </div>
     );
@@ -75,6 +83,15 @@ export default function OfficialWorkflowPanel({
     'Forest Officer': 'PENDING_FOREST',
     'Sub-Collector': 'PENDING_SUB_COLLECTOR',
   };
+
+  const stageToPersona = {
+    PENDING_VAO: 'VAO',
+    HOLD_CLARIFICATION: 'VAO',
+    PENDING_TAHSILDAR: 'Tahsildar',
+    PENDING_FOREST: 'Forest Officer',
+    PENDING_SUB_COLLECTOR: 'Sub-Collector',
+  };
+  const responsiblePersona = stageToPersona[application.status];
 
   const expectedStageForPersona = personaStageMap[officialPersona];
   const isTurn =
@@ -113,38 +130,36 @@ export default function OfficialWorkflowPanel({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 animate-page-enter">
       {/* Executive Case Context Banner & Tabs */}
-      <div className="bg-[#FBF9F4] rounded-xl border border-[#D4CBB6] shadow-xs overflow-hidden">
+      <div className="bg-white rounded-2xl border border-[#DCE3DD] shadow-[0_1px_2px_rgba(15,41,30,0.05)] overflow-hidden">
         <div className="p-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-mono text-xs font-bold text-[#2A3623] bg-[#EAE3D2] px-2.5 py-0.5 rounded-md border border-[#D4CBB6]">
+                <span className="font-mono text-xs font-bold text-[#0F291E] bg-[#EFF2ED] px-2.5 py-0.5 rounded-md border border-[#DCE3DD]">
                   {application.id}
                 </span>
-                <span className="text-[11px] px-2.5 py-0.5 rounded-md bg-[#6F422B]/12 text-[#6F422B] font-bold">
-                  {application.status.replace(/_/g, ' ')}
-                </span>
-                <span className="text-[11px] px-2 py-0.5 rounded-md bg-[#F5F1E8] text-[#55643D] border border-[#D4CBB6] font-medium">
+                <StatusBadge status={application.status} />
+                <span className="text-[11px] px-2 py-0.5 rounded-md bg-[#F7F8F5] text-[#4F6258] border border-[#DCE3DD] font-medium">
                   {application.applicantCategory}
                 </span>
               </div>
-              <h2 className="text-xl font-extrabold text-[#1E281B]">
+              <h2 className="text-xl font-extrabold text-[#0F1F18] tracking-tight">
                 {application.applicantName}
               </h2>
-              <div className="flex flex-wrap items-center gap-3 text-xs text-[#55643D]">
+              <div className="flex flex-wrap items-center gap-3 text-xs text-[#4F6258]">
                 <span>
                   {application.village}, {application.taluk} · Sy. {application.surveyNumber}
                 </span>
-                <span className="font-mono text-[11px] text-[#3B492C] inline-flex items-center gap-1">
+                <span className="font-mono text-[11px] text-[#2E6F40] inline-flex items-center gap-1">
                   <MapPin className="w-3.5 h-3.5" /> {application.gpsPolygon}
                 </span>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F5F1E8] border border-[#D4CBB6] text-xs font-semibold text-[#2A3623] cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 px-3 h-8 rounded-[10px] bg-[#F7F8F5] border border-[#DCE3DD] text-xs font-semibold text-[#0F1F18] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={Boolean(application.requiresForestClearance)}
@@ -156,49 +171,49 @@ export default function OfficialWorkflowPanel({
                       officialDisplayNames[officialPersona]
                     )
                   }
-                  className="accent-[#3B492C]"
+                  className="accent-[#0F291E]"
                 />
-                <Trees className="w-3.5 h-3.5 text-[#55643D]" />
-                Forest Dept Clearance
+                <Trees className="w-3.5 h-3.5 text-[#2E6F40]" />
+                <span>Forest Dept Clearance</span>
               </label>
 
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => onOpenRegister(application)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#3B492C] hover:bg-[#2A3623] text-[#FBF9F4] text-xs font-bold cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
-                Office Register Copy
-              </button>
+                <span>Office Register Copy</span>
+              </Button>
             </div>
           </div>
 
           {/* Executive Key Metrics Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
-            <div className="px-3 py-2 rounded-lg bg-[#F5F1E8] border border-[#D4CBB6]">
-              <div className="text-[10px] uppercase font-semibold text-[#55643D]">Trees Requested</div>
-              <div className="text-sm font-bold text-[#1E281B] tabular-nums">
+            <div className="px-3.5 py-2.5 rounded-xl bg-[#F7F8F5] border border-[#DCE3DD]">
+              <div className="text-[10px] uppercase font-bold text-[#4F6258]">Trees Requested</div>
+              <div className="text-sm font-bold text-[#0F1F18] tabular-nums mt-0.5">
                 {totalTrees} ({application.requestedTrees?.map((t) => `${t.count} ${t.species}`).join(', ')})
               </div>
             </div>
-            <div className="px-3 py-2 rounded-lg bg-[#F5F1E8] border border-[#D4CBB6]">
-              <div className="text-[10px] uppercase font-semibold text-[#55643D]">AI Vision Estimate</div>
-              <div className="text-sm font-bold text-[#3B492C] tabular-nums">
+            <div className="px-3.5 py-2.5 rounded-xl bg-[#F7F8F5] border border-[#DCE3DD]">
+              <div className="text-[10px] uppercase font-bold text-[#4F6258]">AI Vision Estimate</div>
+              <div className="text-sm font-bold text-[#15803D] tabular-nums mt-0.5">
                 {application.aiAnalysis?.detectedTreeCount || totalTrees} trees ·{' '}
                 {application.aiAnalysis?.totalEstimatedVolumeCuFt || '—'} cu.ft
               </div>
             </div>
-            <div className="px-3 py-2 rounded-lg bg-[#F5F1E8] border border-[#D4CBB6]">
-              <div className="text-[10px] uppercase font-semibold text-[#55643D]">Worker Safety Gate</div>
-              <div className={`text-sm font-bold ${workersSafe ? 'text-[#3B492C]' : 'text-[#6F422B]'}`}>
+            <div className="px-3.5 py-2.5 rounded-xl bg-[#F7F8F5] border border-[#DCE3DD]">
+              <div className="text-[10px] uppercase font-bold text-[#4F6258]">Worker Safety Gate</div>
+              <div className={`text-sm font-bold mt-0.5 ${workersSafe ? 'text-[#15803D]' : 'text-[#A91101]'}`}>
                 {workersSafe
                   ? `Verified (${application.workers.length} crew)`
                   : `Incomplete (${application.workers?.length || 0} crew)`}
               </div>
             </div>
-            <div className="px-3 py-2 rounded-lg bg-[#F5F1E8] border border-[#D4CBB6]">
-              <div className="text-[10px] uppercase font-semibold text-[#55643D]">Inspector Assignment</div>
-              <div className="text-sm font-bold text-[#1E281B] truncate">
+            <div className="px-3.5 py-2.5 rounded-xl bg-[#F7F8F5] border border-[#DCE3DD]">
+              <div className="text-[10px] uppercase font-bold text-[#4F6258]">Inspector Assignment</div>
+              <div className="text-sm font-bold text-[#0F1F18] truncate mt-0.5">
                 {application.assignedInspector?.name || 'Pending Random Draw'}
               </div>
             </div>
@@ -211,7 +226,7 @@ export default function OfficialWorkflowPanel({
                 return (
                   <div
                     key={st.key}
-                    className="p-2 rounded-lg border border-dashed border-[#D4CBB6] bg-[#F5F1E8]/60 text-[11px] text-[#7C8A62]"
+                    className="p-2.5 rounded-xl border border-dashed border-[#DCE3DD] bg-[#F7F8F5]/70 text-[11px] text-[#4F6258]"
                   >
                     <div className="font-semibold">Forest NOC</div>
                     <div className="text-[10px]">Skipped (Exempt)</div>
@@ -229,19 +244,25 @@ export default function OfficialWorkflowPanel({
               return (
                 <div
                   key={st.key}
-                  className={`p-2 rounded-lg border text-[11px] ${
+                  className={`p-2.5 rounded-xl border text-[11px] ${
                     done
-                      ? 'bg-[#EAE3D2] border-[#7C8A62] text-[#2A3623]'
+                      ? 'bg-[#E8F7DF] border-[#15803D]/30 text-[#162A1B]'
                       : current
-                        ? 'bg-[#6F422B]/12 border-[#6F422B] text-[#5A3421] font-semibold'
-                        : 'bg-[#F5F1E8] border-[#D4CBB6] text-[#7C8A62]'
+                        ? 'bg-[#162A1B] border-[#162A1B] text-white font-semibold'
+                        : 'bg-[#F7F8F5] border-[#DCE3DD] text-[#4F6258]'
                   }`}
                 >
                   <div className="flex items-center gap-1.5 font-bold">
                     {done ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#3B492C] shrink-0" />
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#15803D] shrink-0" />
                     ) : (
-                      <span className="w-4 h-4 rounded-full bg-[#FBF9F4] border border-current text-[10px] inline-flex items-center justify-center shrink-0">
+                      <span
+                        className={`w-4 h-4 rounded-full text-[10px] inline-flex items-center justify-center shrink-0 ${
+                          current
+                            ? 'bg-[#4A5D23] text-white'
+                            : 'bg-white border border-current'
+                        }`}
+                      >
                         {idx + 1}
                       </span>
                     )}
@@ -254,7 +275,7 @@ export default function OfficialWorkflowPanel({
         </div>
 
         {/* Workspace Tab Bar */}
-        <div className="px-5 flex flex-wrap gap-1 bg-[#F5F1E8] border-t border-[#D4CBB6]/70">
+        <div className="px-4 sm:px-5 flex gap-1 bg-[#F7F8F5] border-t border-[#DCE3DD] overflow-x-auto no-scrollbar">
           {[
             { id: 'DESK', label: 'Approval & Permit Desk', icon: ShieldCheck },
             {
@@ -280,13 +301,13 @@ export default function OfficialWorkflowPanel({
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold border-b-2 transition cursor-pointer ${
+                className={`btn-tactile inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2.5 text-xs font-bold border-b-2 whitespace-nowrap shrink-0 cursor-pointer ${
                   active
-                    ? 'border-[#6F422B] text-[#1E281B] bg-[#FBF9F4]'
-                    : 'border-transparent text-[#55643D] hover:text-[#1E281B] hover:bg-[#FBF9F4]/60'
+                    ? 'border-[#0F291E] text-[#0F1F18] bg-white'
+                    : 'border-transparent text-[#4F6258] hover:text-[#0F1F18] hover:bg-white/60'
                 }`}
               >
-                <Icon className={`w-3.5 h-3.5 ${active ? 'text-[#6F422B]' : 'text-[#55643D]'}`} />
+                <Icon className={`w-3.5 h-3.5 ${active ? 'text-[#2E6F40]' : 'text-[#4F6258]'}`} />
                 {t.label}
               </button>
             );
@@ -298,28 +319,28 @@ export default function OfficialWorkflowPanel({
         <div className="space-y-4">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             {/* Official Signing Desk */}
-            <div className="lg:col-span-7 bg-[#FBF9F4] rounded-xl border border-[#D4CBB6] shadow-xs p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D4CBB6]/70 pb-3">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-lg bg-[#EAE3D2] text-[#3B492C] flex items-center justify-center">
+            <div className="lg:col-span-7 bg-white rounded-2xl border border-[#DCE3DD] shadow-[0_1px_2px_rgba(15,41,30,0.05)] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE3DD] pb-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-[#EFF2ED] text-[#0F291E] flex items-center justify-center">
                     <ShieldCheck className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-[#1E281B]">Official Verification Desk</h3>
-                    <div className="text-[11px] text-[#55643D]">
-                      Acting as: <strong className="text-[#2A3623]">{officialDisplayNames[officialPersona]}</strong>
+                    <h3 className="text-sm font-bold text-[#0F1F18]">Official Verification Desk</h3>
+                    <div className="text-[11px] text-[#4F6258]">
+                      Acting as: <strong className="text-[#0F1F18]">{officialDisplayNames[officialPersona]}</strong>
                     </div>
                   </div>
                 </div>
                 {!isTurn && !application.permit && (
-                  <span className="text-[11px] px-2.5 py-0.5 rounded-md bg-[#6F422B]/12 text-[#6F422B] font-semibold">
+                  <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] font-semibold">
                     Awaiting {application.status.replace('PENDING_', '').replace(/_/g, ' ')}
                   </span>
                 )}
               </div>
 
               {error && (
-                <div className="p-3 rounded-lg bg-[#6F422B]/12 border border-[#6F422B] text-xs text-[#5A3421] font-semibold">
+                <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#A91101] font-semibold">
                   {error}
                 </div>
               )}
@@ -327,7 +348,7 @@ export default function OfficialWorkflowPanel({
               {isTurn ? (
                 <div className="space-y-3">
                   <div>
-                    <label className="block text-xs font-semibold text-[#3B492C] mb-1">
+                    <label className="block text-xs font-semibold text-[#0F1F18] mb-1">
                       Official Remarks * (Generates SHA-256 DSC Signature Hash)
                     </label>
                     <textarea
@@ -335,103 +356,127 @@ export default function OfficialWorkflowPanel({
                       value={remarks}
                       onChange={(e) => setRemarks(e.target.value)}
                       placeholder={`Enter ${officialPersona} site verification findings, title remarks, or permit conditions...`}
-                      className="w-full px-3 py-2 text-xs bg-white border border-[#D4CBB6] rounded-lg focus:outline-none focus:border-[#3B492C]"
+                      className="kkh-input w-full px-3 py-2 text-xs"
                     />
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
+                      size="md"
                       disabled={busy}
                       onClick={() => handleAction('APPROVE')}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#3B492C] hover:bg-[#2A3623] text-[#FBF9F4] text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
-                      <CheckCircle2 className="w-4 h-4 text-[#D9C598]" />
-                      {officialPersona === 'Sub-Collector'
-                        ? 'Approve & Issue QR Permit'
-                        : `Sign & Forward (${officialPersona})`}
-                    </button>
-                    <button
-                      type="button"
+                      <CheckCircle2 className="w-4 h-4 text-[#74C365]" />
+                      <span>
+                        {officialPersona === 'Sub-Collector'
+                          ? 'Approve & Issue QR Permit'
+                          : `Sign & Forward (${officialPersona})`}
+                      </span>
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="md"
                       disabled={busy}
                       onClick={() => handleAction('HOLD')}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#EAE3D2] hover:bg-[#D4CBB6] text-[#1E281B] text-xs font-bold cursor-pointer"
                     >
-                      <PauseCircle className="w-4 h-4" /> Hold
-                    </button>
-                    <button
-                      type="button"
+                      <PauseCircle className="w-4 h-4" />
+                      <span>Hold</span>
+                    </Button>
+                    <Button
+                      variant="dangerSoft"
+                      size="md"
                       disabled={busy}
                       onClick={() => handleAction('REJECT')}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#6F422B]/15 hover:bg-[#6F422B]/25 text-[#6F422B] text-xs font-bold cursor-pointer"
                     >
-                      <XCircle className="w-4 h-4" /> Reject
-                    </button>
+                      <XCircle className="w-4 h-4" />
+                      <span>Reject</span>
+                    </Button>
                   </div>
                 </div>
               ) : application.permit ? (
-                <div className="p-3.5 rounded-lg bg-[#EAE3D2]/80 border border-[#7C8A62] text-xs text-[#2A3623] font-semibold flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#3B492C] shrink-0" />
+                <div className="p-3.5 rounded-xl bg-[#E8F7DF] border border-[#15803D]/25 text-xs text-[#0F291E] font-semibold flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0" />
                   Final Cutting Permit Issued ({application.permit.permitNumber}). Printable QR
                   Permit is ready below.
                 </div>
               ) : (
-                <div className="p-3.5 rounded-lg bg-[#F5F1E8] border border-[#D4CBB6] text-xs text-[#55643D]">
-                  Currently at stage <strong>{application.status.replace(/_/g, ' ')}</strong>. Use
-                  the <strong>Tier</strong> dropdown in the top Role Switcher bar to act as the
-                  responsible official.
+                <div className="p-3.5 rounded-xl bg-[#F7F8F5] border border-[#DCE3DD] text-xs text-[#4F6258] flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    Currently at stage <strong>{application.status.replace(/_/g, ' ')}</strong>.
+                    {responsiblePersona
+                      ? ` Responsible official: ${responsiblePersona}.`
+                      : ' No further signing action required.'}
+                  </span>
+                  {responsiblePersona && onSelectPersona && (
+                    <Button
+                      variant="primary"
+                      size="xs"
+                      onClick={() => onSelectPersona(responsiblePersona)}
+                    >
+                      Switch to {responsiblePersona}
+                    </Button>
+                  )}
                 </div>
               )}
             </div>
 
             {/* Anti-Collusion Randomizer Card */}
-            <div className="lg:col-span-5 bg-[#FBF9F4] rounded-xl border border-[#D4CBB6] shadow-xs p-5 space-y-3">
-              <div className="flex items-center gap-2 border-b border-[#D4CBB6]/70 pb-3">
-                <div className="w-7 h-7 rounded-lg bg-[#6F422B]/12 text-[#6F422B] flex items-center justify-center">
+            <div className="lg:col-span-5 bg-white rounded-2xl border border-[#DCE3DD] shadow-[0_1px_2px_rgba(15,41,30,0.05)] p-5 space-y-3">
+              <div className="flex items-center gap-2.5 border-b border-[#DCE3DD] pb-3">
+                <div className="w-8 h-8 rounded-xl bg-[#EFF2ED] text-[#2E6F40] flex items-center justify-center">
                   <Shuffle className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-[#1E281B]">Anti-Collusion Engine</h3>
-                  <div className="text-[11px] text-[#55643D]">
+                  <h3 className="text-sm font-bold text-[#0F1F18]">Anti-Collusion Engine</h3>
+                  <div className="text-[11px] text-[#4F6258]">
                     Unbiased cross-zone inspector allocation
                   </div>
                 </div>
               </div>
 
               {application.assignedInspector ? (
-                <div className="p-3 rounded-lg bg-[#EAE3D2]/65 border border-[#7C8A62] text-xs space-y-1">
-                  <div className="font-bold text-[#2A3623]">{application.assignedInspector.name}</div>
-                  <div className="text-[#55643D]">{application.assignedInspector.title}</div>
-                  <div className="font-mono text-[10px] text-[#3B492C]">
+                <div className="p-3.5 rounded-xl bg-[#E8F7DF] border border-[#15803D]/25 text-xs space-y-1">
+                  <div className="font-bold text-[#0F291E]">{application.assignedInspector.name}</div>
+                  <div className="text-[#4F6258]">{application.assignedInspector.title}</div>
+                  <div className="font-mono text-[10px] text-[#15803D] font-semibold">
                     {application.assignedInspector.method}
                   </div>
                 </div>
               ) : (
-                <div className="p-3 rounded-lg bg-[#6F422B]/10 border border-[#6F422B]/25 text-xs text-[#5A3421]">
+                <div className="p-3.5 rounded-xl bg-[#FEF3C7]/70 border border-[#F59E0B]/30 text-xs text-[#92400E]">
                   No field inspector assigned yet. Run CSPRNG draw to assign an unbiased cross-zone
                   VAO.
                 </div>
               )}
 
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="md"
                 disabled={busy}
                 onClick={() => onAssignInspector(application.id)}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#3B492C] hover:bg-[#2A3623] text-[#FBF9F4] text-xs font-bold cursor-pointer disabled:opacity-50"
+                className="w-full"
               >
-                <Shuffle className="w-3.5 h-3.5 text-[#D9C598]" />
-                Randomized Inspector Assignment
-              </button>
+                <Shuffle className="w-3.5 h-3.5 text-[#74C365]" />
+                <span>Randomized Inspector Assignment</span>
+              </Button>
             </div>
           </div>
 
           {/* Printable QR-Coded Cutting Permit */}
           {application.permit && (
-            <div className="print-sheet bg-white rounded-xl border-2 border-[#2A3623] shadow-sm overflow-hidden">
-              <div className="bg-[#2A3623] text-[#F4EFE4] px-5 py-3 flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#6F422B]">
-                <div className="flex items-center gap-2">
-                  <FileBadge className="w-5 h-5 text-[#D9C598]" />
+            <div className="print-sheet bg-white rounded-2xl border-2 border-[#162A1B] shadow-[0_4px_14px_rgba(17,30,21,0.08)] overflow-hidden">
+              <div className="bg-[#162A1B] text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-white/10">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-lg bg-black border border-white/20 flex items-center justify-center shrink-0">
+                    <TreeHandsLogo
+                      className="w-6 h-6"
+                      trunkColor="#F2E4D8"
+                      leafColor="#B7E4AE"
+                      accentLeafColor="#74C365"
+                    />
+                  </div>
                   <div>
-                    <div className="text-[10px] uppercase tracking-widest text-[#D9C598] font-semibold">
+                    <div className="text-[10px] uppercase tracking-widest text-[#74C365] font-semibold">
                       Government of Tamil Nadu · Sub-Collector Office, Padmanabhapuram
                     </div>
                     <h3 className="text-sm font-extrabold">
@@ -439,31 +484,38 @@ export default function OfficialWorkflowPanel({
                     </h3>
                   </div>
                 </div>
-                <button
-                  type="button"
+                <Button
+                  variant="accent"
+                  size="sm"
+                  pill
                   onClick={() => window.print()}
-                  className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#6F422B] hover:bg-[#5A3421] text-[#FBF9F4] text-xs font-bold cursor-pointer"
+                  className="no-print"
                 >
-                  <Printer className="w-3.5 h-3.5" /> Print / Save PDF Permit
-                </button>
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print / Save PDF Permit</span>
+                </Button>
               </div>
               <div className="p-5 flex flex-col sm:flex-row items-start justify-between gap-5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2.5 text-xs flex-1">
                   <div>
-                    <span className="text-[#55643D] block text-[10px] uppercase">Permit Holder</span>
-                    <strong className="text-[#1E281B]">{application.applicantName}</strong>
+                    <span className="text-[#4F6258] block text-[10px] uppercase font-semibold">
+                      Permit Holder
+                    </span>
+                    <strong className="text-[#0F1F18]">{application.applicantName}</strong>
                   </div>
                   <div>
-                    <span className="text-[#55643D] block text-[10px] uppercase">Location &amp; Survey</span>
+                    <span className="text-[#4F6258] block text-[10px] uppercase font-semibold">
+                      Location &amp; Survey
+                    </span>
                     <strong>
                       {application.village}, {application.taluk} (Sy. {application.surveyNumber})
                     </strong>
                   </div>
                   <div>
-                    <span className="text-[#55643D] block text-[10px] uppercase">
+                    <span className="text-[#4F6258] block text-[10px] uppercase font-semibold">
                       Permitted Species &amp; Count
                     </span>
-                    <strong className="text-[#3B492C]">
+                    <strong className="text-[#15803D]">
                       {application.permit.permittedTrees
                         .map((t) => `${t.count} ${t.species}`)
                         .join(', ')}{' '}
@@ -472,23 +524,25 @@ export default function OfficialWorkflowPanel({
                     </strong>
                   </div>
                   <div>
-                    <span className="text-[#55643D] block text-[10px] uppercase">Valid Dates</span>
+                    <span className="text-[#4F6258] block text-[10px] uppercase font-semibold">
+                      Valid Dates
+                    </span>
                     <strong className="tabular-nums">
                       {application.permit.validFrom} to {application.permit.validTo}
                     </strong>
                   </div>
                   <div className="sm:col-span-2">
-                    <span className="text-[#55643D] block text-[10px] uppercase">
+                    <span className="text-[#4F6258] block text-[10px] uppercase font-semibold">
                       Authorized GPS Polygon
                     </span>
                     <span className="font-mono">{application.permit.gpsPolygon}</span>
                   </div>
                   <div className="sm:col-span-2">
-                    <span className="text-[#55643D] block text-[10px] uppercase">
+                    <span className="text-[#4F6258] block text-[10px] uppercase font-semibold">
                       Issuing Authority &amp; DSC
                     </span>
                     <span>{application.permit.issuedBy}</span> ·{' '}
-                    <span className="font-mono font-bold text-[#3B492C]">
+                    <span className="font-mono font-bold text-[#2E6F40]">
                       {application.permit.signatureHash}
                     </span>
                   </div>
@@ -527,23 +581,23 @@ export default function OfficialWorkflowPanel({
       )}
 
       {tab === 'TRAIL' && (
-        <div className="bg-[#FBF9F4] rounded-xl border border-[#D4CBB6] shadow-xs overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-[#D4CBB6]/70 flex items-center gap-2">
-            <Lock className="w-4 h-4 text-[#55643D]" />
-            <h3 className="text-sm font-bold text-[#1E281B]">
+        <div className="bg-white rounded-2xl border border-[#DCE3DD] shadow-[0_1px_2px_rgba(15,41,30,0.05)] overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-[#DCE3DD] flex items-center gap-2">
+            <Lock className="w-4 h-4 text-[#2E6F40]" />
+            <h3 className="text-sm font-bold text-[#0F1F18]">
               Signed Workflow Approvals (Digital Signature Hashes)
             </h3>
           </div>
-          <div className="divide-y divide-[#D4CBB6]/60">
+          <div className="divide-y divide-[#DCE3DD]">
             {application.workflowHistory?.map((step, i) => (
               <div key={i} className="p-4 text-xs flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <span className="font-bold text-[#3B492C]">{step.stage.replace(/_/g, ' ')}</span>{' '}
-                  <span className="text-[#55643D]">by {step.actorName}</span>
-                  <div className="text-[#1E281B] mt-1">{step.remarks}</div>
+                  <span className="font-bold text-[#0F291E]">{step.stage.replace(/_/g, ' ')}</span>{' '}
+                  <span className="text-[#4F6258]">by {step.actorName}</span>
+                  <div className="text-[#0F1F18] mt-1">{step.remarks}</div>
                 </div>
-                <div className="text-right font-mono text-[10px] text-[#55643D]">
-                  <div className="text-[#3B492C] font-semibold flex items-center gap-1 justify-end">
+                <div className="text-right font-mono text-[10px] text-[#4F6258]">
+                  <div className="text-[#15803D] font-semibold flex items-center gap-1 justify-end">
                     <Lock className="w-3 h-3" /> {step.signatureHash}
                   </div>
                   <div className="tabular-nums">{new Date(step.timestamp).toLocaleString('en-IN')}</div>

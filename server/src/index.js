@@ -67,15 +67,20 @@ app.get('/api/applications/:id', (req, res) => {
 app.post('/api/applications', (req, res) => {
   const state = getState();
   const body = req.body || {};
-  if (!body.applicantName || !body.taluk || !body.village || !body.surveyNumber) {
+  const applicantName = String(body.applicantName || '').trim();
+  const surveyNumber = String(body.surveyNumber || '').trim();
+  if (!applicantName || !body.taluk || !body.village || !surveyNumber) {
     return res.status(400).json({ error: 'Applicant name, taluk, village, and survey number are required.' });
   }
 
-  const nextNum = 101 + state.applications.length;
-  const id = `KKH42-2026-0${nextNum}`;
+  const maxSuffix = state.applications.reduce((max, a) => {
+    const match = /-(\d+)$/.exec(a.id || '');
+    return match ? Math.max(max, Number(match[1])) : max;
+  }, 100);
+  const id = `KKH42-2026-${String(maxSuffix + 1).padStart(4, '0')}`;
   const now = new Date().toISOString();
   const requestedTrees = Array.isArray(body.requestedTrees) && body.requestedTrees.length > 0
-    ? body.requestedTrees.map((t) => ({ species: t.species, count: Number(t.count || 1) }))
+    ? body.requestedTrees.map((t) => ({ species: t.species, count: Math.max(1, Number(t.count || 1)) }))
     : [{ species: 'Jackfruit', count: 2 }];
 
   const photos = Array.isArray(body.photos) ? body.photos : [];
@@ -87,12 +92,12 @@ app.post('/api/applications', (req, res) => {
     id,
     createdAt: now,
     applicantCategory: body.applicantCategory || 'Individual Citizen',
-    applicantName: body.applicantName,
+    applicantName,
     applicantPhone: body.applicantPhone || '+91 94430 00000',
     applicantEmail: body.applicantEmail || '',
     taluk: body.taluk,
     village: body.village,
-    surveyNumber: body.surveyNumber,
+    surveyNumber,
     gpsPolygon: body.gpsPolygon || '8.2456° N, 77.3198° E (Auto-Geocoded)',
     reason: body.reason || 'Tree removal request under KKH-42 digital portal.',
     legalDocs: Array.isArray(body.legalDocs) ? body.legalDocs : [],
@@ -110,7 +115,7 @@ app.post('/api/applications', (req, res) => {
         status: 'COMPLETED',
         remarks: `Submitted via ${body.applicantCategory || 'Individual Citizen'} portal with ${photos.length} geo-tagged photo(s).`,
         timestamp: now,
-        signatureHash: generateSignatureHash(body.applicantName, 'Applicant', id, 'Submitted', now),
+        signatureHash: generateSignatureHash(applicantName, 'Applicant', id, 'Submitted', now),
       },
     ],
     workers: Array.isArray(body.workers) ? body.workers : [],
@@ -263,6 +268,9 @@ app.post('/api/applications/:id/toggle-forest', (req, res) => {
   if (!appRecord) return res.status(404).json({ error: 'Application not found' });
 
   appRecord.requiresForestClearance = Boolean(req.body?.requiresForestClearance);
+  if (appRecord.status === 'PENDING_FOREST' && !appRecord.requiresForestClearance) {
+    appRecord.status = 'PENDING_SUB_COLLECTOR';
+  }
   appendAuditLog({
     applicationId: appRecord.id,
     actorRole: req.body?.actorRole || 'Official',
@@ -474,7 +482,7 @@ app.post('/api/applications/:id/load', (req, res) => {
 
   if (comparison.status !== 'COMPLIANT') {
     getState().alerts.unshift({
-      id: `ALT-${Date.now().toString().slice(-4)}`,
+      id: `ALT-${Date.now().toString().slice(-4)}-${crypto.randomInt(10, 99)}`,
       severity: comparison.status === 'CRITICAL_DISCREPANCY' ? 'CRITICAL' : 'MEDIUM',
       source: 'AI Load Comparator',
       zone: selectedCheckPost.name,
@@ -616,7 +624,7 @@ app.post('/api/alerts/simulate', (req, res) => {
   ];
   const pick = scenarios[crypto.randomInt(0, scenarios.length)];
   const newAlert = {
-    id: `ALT-${Date.now().toString().slice(-4)}`,
+    id: `ALT-${Date.now().toString().slice(-4)}-${crypto.randomInt(10, 99)}`,
     ...pick,
     applicationId: req.body?.applicationId || null,
     timestamp: new Date().toISOString(),
@@ -639,19 +647,15 @@ app.post('/api/admin/reset', (_req, res) => {
   res.json({ ok: true, count: fresh.applications.length });
 });
 
-// Serve built client in production mode (Docker / single-server host)
+// Serve built client in production mode (Render / Docker single-server host)
 const clientDist = path.resolve(__dirname, '../../client/dist');
-if (!process.env.VERCEL && process.env.NODE_ENV === 'production' && fs.existsSync(clientDist)) {
+if (process.env.NODE_ENV === 'production' && fs.existsSync(clientDist)) {
   app.use(express.static(clientDist));
   app.get('*', (_req, res) => {
     res.sendFile(path.join(clientDist, 'index.html'));
   });
 }
 
-if (!process.env.VERCEL) {
-  app.listen(PORT, () => {
-    console.log(`KKH-42 Backend running on http://localhost:${PORT}`);
-  });
-}
-
-export default app;
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`Smart Tree Alert & Remote Surveillance server listening on http://0.0.0.0:${PORT}`);
+});
