@@ -1,11 +1,13 @@
 {
-  "name": "kkh42-tree-permission-platform",
+  "name": "arbor-kk-platform",
   "version": "1.0.0",
   "private": true,
-  "description": "Smart Tree Alert and Remote Surveillance (Pilot: Padmanabhapuram Sub-Collector's Office, Kanniyakumari)",
+  "description": "ARBOR-KK — Digital Tree-Cutting Permission & Sensor Monitoring Platform (Padmanabhapuram Sub-Collector's Office, Kanniyakumari)",
   "scripts": {
-    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install && npm --prefix simulator install",
     "dev": "concurrently -n \"SERVER,CLIENT\" -c \"green,yellow\" \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "seed": "npm --prefix server run seed",
+    "test": "npm --prefix server test",
     "build": "npm --prefix client run build",
     "start": "NODE_ENV=production node server/src/index.js"
   },

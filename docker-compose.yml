@@ -1,0 +1,36 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    command: mosquitto -c /mosquitto-no-auth.conf
+
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: 3001
+      NODE_ENV: production
+      MONGO_URI: mongodb://mongo:27017/arbor_kk
+      MONGO_FALLBACK_MEMORY: "false"
+      MQTT_BROKER_URL: mqtt://mosquitto:1883
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      DEVICE_ENCRYPTION_KEY: ${DEVICE_ENCRYPTION_KEY:-4f8a2c91e0b37d65a1c4f9208e73b6d5c1a9f4027e83b6d5a1c4f9208e73b6d5}
+    depends_on:
+      - mongo
+    volumes:
+      - ./server/uploads:/app/server/uploads
+
+volumes:
+  mongo_data:

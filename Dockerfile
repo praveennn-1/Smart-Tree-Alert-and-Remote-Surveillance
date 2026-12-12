@@ -21,7 +21,7 @@ RUN npm --prefix server ci --omit=dev
 COPY server/src ./server/src
 COPY --from=client-builder /app/client/dist ./client/dist
 
-RUN mkdir -p /app/server/data && chown -R node:node /app
+RUN mkdir -p /app/server/uploads && chown -R node:node /app
 USER node
 
 EXPOSE 10000

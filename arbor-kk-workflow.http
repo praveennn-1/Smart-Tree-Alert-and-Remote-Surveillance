@@ -1,0 +1,188 @@
+### KKH-42 Digital Tree-Cutting Permission Workflow REST Collection
+### Office: Sub-Collector's Office, Padmanabhapuram, Kanniyakumari (Dummy/Sample Data)
+@baseUrl = http://localhost:3001
+@token = <PASTE_JWT_FROM_LOGIN>
+@appId = <PASTE_APPLICATION_ID>
+@orderNo = ORD-2026-1001
+
+### 0. Public QR Order Verification (No Auth, Zero Personal Data)
+GET {{baseUrl}}/api/verify/{{orderNo}}
+
+### 1. Sign In (Switch email to any of the 13 roles; password: arbor-demo-pass)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "applicant@arbor-kk.example",
+  "password": "arbor-demo-pass"
+}
+
+### 2. Fetch Villages, Survey Parcels, FROs & Transition Table
+GET {{baseUrl}}/api/applications/meta/villages
+Authorization: Bearer {{token}}
+
+### 3. Stage 0 — Create Draft (APPLICANT or LANDOWNER)
+POST {{baseUrl}}/api/applications
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "surveyNumber": "204/1B",
+  "village": "Pechiparai",
+  "applicantType": "BUYER_CONTRACTOR",
+  "purpose": "sale",
+  "trees": [
+    { "treeNo": "H-01", "species": "Rosewood", "count": 1, "approxGirthCm": 132 }
+  ]
+}
+
+### 4. Stage 0 — Edit Trees (Voids prior consents/NOCs if treeListHash changes)
+PATCH {{baseUrl}}/api/applications/{{appId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "trees": [
+    { "treeNo": "H-01", "species": "Rosewood", "count": 2, "approxGirthCm": 132 }
+  ]
+}
+
+### 5. Stage 0 — Dispatch Landowner Consent & Co-Owner NOC Requests
+POST {{baseUrl}}/api/applications/{{appId}}/request-consent
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "validityPeriodDays": 90,
+  "damageResponsibilityAccepted": true,
+  "paymentTerms": "Sample agreed stumpage fee"
+}
+
+### 6. Stage 0 — Landowner Accepts Consent (LANDOWNER)
+POST {{baseUrl}}/api/applications/{{appId}}/consent
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "decision": "ACCEPTED",
+  "remarks": "Verified exact tree hash and count."
+}
+
+### 7. Stage 0 — Co-Owner Signs NOC (LANDOWNER Co-Owner)
+POST {{baseUrl}}/api/applications/{{appId}}/noc
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "status": "SIGNED",
+  "remarks": "Joint patta co-owner NOC signed."
+}
+
+### 8. Stage 0 — Submit Application (Gate: Consents + NOCs + Ack PDF + Start SLA + Parallel Channels)
+POST {{baseUrl}}/api/applications/{{appId}}/submit
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{}
+
+### 9. Stage 1 Revenue — VAO Verify (VAO)
+POST {{baseUrl}}/api/applications/{{appId}}/revenue/vao
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "action": "VERIFY",
+  "remarks": "Certified Chitta & Adangal matched with survey register."
+}
+
+### 10. Stage 1 Revenue — Tahsildar Approve & Lock Docs (TAHSILDAR)
+POST {{baseUrl}}/api/applications/{{appId}}/revenue/tahsildar
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "action": "APPROVE",
+  "remarks": "FMB demarcation and Hill Area revenue report verified."
+}
+
+### 11. Stage 2 Forest Scrutiny — Clerk Raise Query / Pause SLA (DFO_OFFICE_CLERK)
+POST {{baseUrl}}/api/applications/{{appId}}/queries
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "question": "Attach clear GPS boundary marker proof."
+}
+
+### 12. Stage 2 Forest Scrutiny — DFO Assign Range FRO (DFO)
+POST {{baseUrl}}/api/applications/{{appId}}/assign-fro
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assignedFroId": "<PASTE_FRO_USER_ID>"
+}
+
+### 13. Stage 3 Field Inspection — Schedule, Enumerate, Mahazar, Complete
+POST {{baseUrl}}/api/applications/{{appId}}/inspection/schedule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "scheduledDate": "2026-12-15T10:00:00.000Z"
+}
+
+### 14. Stage 4 Hill Area Committee Resolution (COMMITTEE_SECRETARY, ROUTE_B)
+POST {{baseUrl}}/api/applications/{{appId}}/committee/resolution
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "decision": "APPROVE_WITH_CONDITIONS",
+  "minutes": "Resolved subject to contour soil conservation bunds.",
+  "forwardToCollector": true
+}
+
+### 15. Stage 5 Final Sanction (DFO for Route A/C; DISTRICT_COLLECTOR for Route B)
+POST {{baseUrl}}/api/applications/{{appId}}/sanction
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "decision": "APPROVE",
+  "validDays": 45,
+  "conditions": "Plant 5x native saplings and verify via 3/6/12m tracker."
+}
+
+### 16. Stage 6 Felling, Post-Felling Verify, Transit Permit (Refused on ROUTE_C Sandalwood)
+POST {{baseUrl}}/api/applications/{{appId}}/transit-permit
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "propertyMark": "KK-PM-42",
+  "vehicleNumber": "TN74AB4242"
+}
+
+### 17. Stage 6 Sandalwood Depot Handover (ROUTE_C Only)
+POST {{baseUrl}}/api/applications/{{appId}}/sandalwood-handover
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "depotName": "Nagercoil Government Sandalwood Depot"
+}
+
+### 18. Sub-Collector Read-Only Oversight Comment
+POST {{baseUrl}}/api/applications/{{appId}}/oversight-comment
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "comment": "Division review logged.",
+  "escalated": true
+}
+
+### 19. Verify Audit Hash Chain Integrity
+GET {{baseUrl}}/api/audit/verify
+Authorization: Bearer {{token}}

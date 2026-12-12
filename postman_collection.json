@@ -1,0 +1,151 @@
+{
+  "info": {
+    "name": "ARBOR-KK Device & Alert Pipeline",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "HMAC-signed sensor endpoints and official dashboard APIs for ARBOR-KK (Padmanabhapuram Sub-Collector's Office)."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3001" },
+    { "key": "deviceId", "value": "D001" },
+    { "key": "deviceSecret", "value": "arbor-d001-demo-secret-key" },
+    { "key": "jwtToken", "value": "" },
+    { "key": "lastEventId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth — Login (Sub-Collector)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const res = pm.response.json();",
+              "if (res?.data?.token) pm.collectionVariables.set('jwtToken', res.data.token);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"subcollector@arbor-kk.example\",\n  \"password\": \"arbor-demo-pass\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Device — Signed Heartbeat",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "const ts = new Date().toISOString();",
+              "const body = JSON.stringify({ deviceId: pm.collectionVariables.get('deviceId'), battery: 90, signal: -61, timestamp: ts });",
+              "const sig = CryptoJS.HmacSHA256(ts + '.' + body, pm.collectionVariables.get('deviceSecret')).toString(CryptoJS.enc.Hex);",
+              "pm.variables.set('reqTs', ts);",
+              "pm.variables.set('reqBody', body);",
+              "pm.variables.set('reqSig', sig);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-Device-Id", "value": "{{deviceId}}" },
+          { "key": "X-Device-Timestamp", "value": "{{reqTs}}" },
+          { "key": "X-Device-Signature", "value": "{{reqSig}}" }
+        ],
+        "url": "{{baseUrl}}/api/device/heartbeat",
+        "body": { "mode": "raw", "raw": "{{reqBody}}" }
+      }
+    },
+    {
+      "name": "Device — Signed Sensor Event (Chainsaw HIGH)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "const ts = new Date().toISOString();",
+              "const body = JSON.stringify({",
+              "  deviceId: pm.collectionVariables.get('deviceId'),",
+              "  eventTime: ts,",
+              "  sensors: { soundDb: 96, soundPattern: 'chainsaw', vibrationLevel: 0.85, motionDetected: true },",
+              "  confidence: 0.94,",
+              "  location: { lat: 8.2508, lng: 77.3267 },",
+              "  cameraTriggered: true",
+              "});",
+              "const sig = CryptoJS.HmacSHA256(ts + '.' + body, pm.collectionVariables.get('deviceSecret')).toString(CryptoJS.enc.Hex);",
+              "pm.variables.set('reqTs', ts);",
+              "pm.variables.set('reqBody', body);",
+              "pm.variables.set('reqSig', sig);"
+            ],
+            "type": "text/javascript"
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const res = pm.response.json();",
+              "if (res?.data?.eventId) pm.collectionVariables.set('lastEventId', res.data.eventId);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-Device-Id", "value": "{{deviceId}}" },
+          { "key": "X-Device-Timestamp", "value": "{{reqTs}}" },
+          { "key": "X-Device-Signature", "value": "{{reqSig}}" }
+        ],
+        "url": "{{baseUrl}}/api/device/event",
+        "body": { "mode": "raw", "raw": "{{reqBody}}" }
+      }
+    },
+    {
+      "name": "Device — Signed Evidence Multipart",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "const ts = new Date().toISOString();",
+              "const payload = pm.collectionVariables.get('deviceId') + ':' + pm.collectionVariables.get('lastEventId');",
+              "const sig = CryptoJS.HmacSHA256(ts + '.' + payload, pm.collectionVariables.get('deviceSecret')).toString(CryptoJS.enc.Hex);",
+              "pm.variables.set('reqTs', ts);",
+              "pm.variables.set('reqSig', sig);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "X-Device-Id", "value": "{{deviceId}}" },
+          { "key": "X-Device-Timestamp", "value": "{{reqTs}}" },
+          { "key": "X-Device-Signature", "value": "{{reqSig}}" }
+        ],
+        "url": "{{baseUrl}}/api/device/evidence",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            { "key": "eventId", "value": "{{lastEventId}}", "type": "text" },
+            { "key": "snapshot", "type": "file", "src": "" }
+          ]
+        }
+      }
+    }
+  ]
+}

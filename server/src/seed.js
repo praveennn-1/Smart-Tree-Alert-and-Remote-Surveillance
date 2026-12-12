@@ -1,757 +1,835 @@
-import { computeAuditHash, generateSignatureHash } from './cryptoUtils.js';
-import { analyzeTreeEvidence, compareLoadVsPermit } from './aiSimulator.js';
+import { pathToFileURL } from 'node:url';
+import bcrypt from 'bcryptjs';
+import { env } from './config/env.js';
+import { connectDatabase, disconnectDatabase } from './config/db.js';
+import { User } from './models/User.js';
+import { Village } from './models/Village.js';
+import { SurveyParcel } from './models/SurveyParcel.js';
+import { Application } from './models/Application.js';
+import { Consent } from './models/Consent.js';
+import { NOC } from './models/Noc.js';
+import { Document } from './models/Document.js';
+import { Query } from './models/Query.js';
+import { Inspection } from './models/Inspection.js';
+import { CommitteeMeeting } from './models/CommitteeMeeting.js';
+import { Order } from './models/Order.js';
+import { FellingLog } from './models/FellingLog.js';
+import { TransitPermit } from './models/TransitPermit.js';
+import { ReplantingCheck } from './models/ReplantingCheck.js';
+import { SlaTimer } from './models/SlaTimer.js';
+import { Device } from './models/Device.js';
+import { SensorEvent } from './models/SensorEvent.js';
+import { Alert } from './models/Alert.js';
+import { AuditLog } from './models/AuditLog.js';
+import { NotificationLog } from './models/NotificationLog.js';
+import { Settings, getActiveSettings } from './models/Settings.js';
+import { encryptSecretKey, hashSecretKey } from './services/cryptoService.js';
+import { storageService } from './services/storageService.js';
+import { computeTreeListHash } from './services/permitService.js';
+import { createOfficialPdfDocument, buildPermitOrderLines } from './services/pdfService.js';
+import { startSlaTimer } from './services/slaService.js';
+import { recordAudit } from './services/auditService.js';
 
-export const REFERENCE_DATA = {
-  district: 'Kanniyakumari',
-  subDivision: "Padmanabhapuram Sub-Collector's Office",
-  taluks: [
-    {
-      name: 'Padmanabhapuram (Kalkulam)',
-      villages: ['Thuckalay', 'Padmanabhapuram', 'Thiruvattar', 'Eraniel', 'Colachel', 'Kumaracoil'],
-      centerGps: { lat: 8.2456, lng: 77.3198 },
-    },
-    {
-      name: 'Kalkulam',
-      villages: ['Thickanamcode', 'Aruvikkara', 'Manavalakurichi', 'Muttom', 'Neyyoor'],
-      centerGps: { lat: 8.2154, lng: 77.3021 },
-    },
-    {
-      name: 'Vilavancode',
-      villages: ['Kuzhithurai', 'Marthandam', 'Nattalam', 'Pacode', 'Kaliyakkavilai'],
-      centerGps: { lat: 8.3168, lng: 77.2114 },
-    },
-    {
-      name: 'Thovalai',
-      villages: ['Boothapandi', 'Aralvaimozhi', 'Thovalai', 'Azhagiapandiapuram'],
-      centerGps: { lat: 8.2345, lng: 77.5082 },
-    },
-  ],
-  officials: {
-    vao: [
-      { id: 'VAO-KK-01', name: 'R. Muthukumar', title: 'VAO, Thuckalay Firka', taluk: 'Padmanabhapuram (Kalkulam)', zone: 'Thuckalay' },
-      { id: 'VAO-KK-02', name: 'S. Anitha Kumari', title: 'VAO, Thiruvattar Firka', taluk: 'Kalkulam', zone: 'Thiruvattar' },
-      { id: 'VAO-KK-03', name: 'K. Balakrishnan', title: 'VAO, Kuzhithurai Firka', taluk: 'Vilavancode', zone: 'Kuzhithurai' },
-      { id: 'VAO-KK-04', name: 'M. Vigneshwaran', title: 'VAO, Padmanabhapuram North', taluk: 'Padmanabhapuram (Kalkulam)', zone: 'Padmanabhapuram' },
-    ],
-    tahsildar: [
-      { id: 'TAH-KK-01', name: 'Tmt. P. Kavitha, Tahsildar', title: 'Tahsildar, Kalkulam Taluk', taluk: 'Padmanabhapuram (Kalkulam)' },
-      { id: 'TAH-KK-02', name: 'Thiru. V. Senthil Nathan', title: 'Tahsildar, Vilavancode Taluk', taluk: 'Vilavancode' },
-      { id: 'TAH-KK-03', name: 'Thiru. G. Rajasekar', title: 'Tahsildar, Thovalai Taluk', taluk: 'Thovalai' },
-    ],
-    forest: [
-      { id: 'FOR-KK-01', name: 'Thiru. N. Aravind, IFS (Range)', title: 'Forest Range Officer, Kulasekaram Range', division: 'Kanniyakumari Forest Division' },
-      { id: 'FOR-KK-02', name: 'Tmt. L. Priya Dharshini', title: 'Forest Range Officer, Boothapandi Range', division: 'Kanniyakumari Forest Division' },
-    ],
-    subCollector: [
-      { id: 'SUB-KK-01', name: 'Dr. R. Subramanian, IAS', title: 'Sub-Collector, Padmanabhapuram', office: "Sub-Collector's Office, Thuckalay" },
-    ],
-  },
-  checkPosts: [
-    { id: 'CP-01', name: 'Kaliyakkavilai Border Check-Post', highway: 'NH-66 (TN-KL Border)', gps: '8.3422° N, 77.1714° E', officer: 'Inspector S. Rajendran' },
-    { id: 'CP-02', name: 'Aralvaimozhi Forest & Revenue Gate', highway: 'NH-44 (Tirunelveli Corridor)', gps: '8.2554° N, 77.5419° E', officer: 'Inspector K. Deepa' },
-    { id: 'CP-03', name: 'Kuzhithurai Timber Transit Gate', highway: 'SH-45', gps: '8.3189° N, 77.2136° E', officer: 'Inspector P. Manikandan' },
-    { id: 'CP-04', name: 'Colachel Port Customs Gate', highway: 'Port Access Road', gps: '8.1745° N, 77.2562° E', officer: 'Port Inspector A. Joseph' },
-  ],
-  speciesCatalog: ['Teak', 'Jackfruit', 'Rubber', 'Tamarind', 'Rosewood', 'Coconut'],
-};
+const SAMPLE_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAADklEQVQI12Ng+M+AgQAABQAB/gV+LAAAAABJRU5ErkJggg==';
 
-function makeAuditChain(events) {
-  let prevHash = '0000000000000000000000000000000000000000000000000000000000000000';
-  return events.map((ev, index) => {
-    const entry = {
-      id: `AUD-${String(index + 1).padStart(4, '0')}`,
-      index,
-      timestamp: ev.timestamp,
-      applicationId: ev.applicationId || null,
-      actorRole: ev.actorRole,
-      actorName: ev.actorName,
-      action: ev.action,
-      details: ev.details,
-      prevHash,
-    };
-    const hash = computeAuditHash(prevHash, entry);
-    prevHash = hash;
-    return { ...entry, hash };
-  });
-}
+export async function seedDatabase({ reset = false } = {}) {
+  if (reset) {
+    await Promise.all([
+      User.deleteMany({}),
+      Village.deleteMany({}),
+      SurveyParcel.deleteMany({}),
+      Application.deleteMany({}),
+      Consent.deleteMany({}),
+      NOC.deleteMany({}),
+      Document.deleteMany({}),
+      Query.deleteMany({}),
+      Inspection.deleteMany({}),
+      CommitteeMeeting.deleteMany({}),
+      Order.deleteMany({}),
+      FellingLog.deleteMany({}),
+      TransitPermit.deleteMany({}),
+      ReplantingCheck.deleteMany({}),
+      SlaTimer.deleteMany({}),
+      Device.deleteMany({}),
+      SensorEvent.deleteMany({}),
+      Alert.deleteMany({}),
+      AuditLog.deleteMany({}),
+      NotificationLog.deleteMany({}),
+      Settings.deleteMany({}),
+    ]);
+  }
 
-export function createSeedState() {
-  // Application 1: Pending VAO Check
-  const app1Requested = [
-    { species: 'Jackfruit', count: 6 },
-    { species: 'Tamarind', count: 2 },
-  ];
-  const app1Photos = [
-    {
-      id: 'PH-101-A',
-      label: 'North Boundary Stand (Jackfruit Cluster)',
-      preset: 'jackfruit_canopy',
-      gps: '8.2461° N, 77.3194° E',
-      accuracy: '±2.8m',
-      timestamp: '2026-12-08T09:14:22+05:30',
-      device: 'Android GeoCam / KKH-Citizen',
-    },
-    {
-      id: 'PH-101-B',
-      label: 'Tamarind Leaning Trunk Near Dwelling',
-      preset: 'tamarind_trunk',
-      gps: '8.2463° N, 77.3197° E',
-      accuracy: '±3.1m',
-      timestamp: '2026-12-08T09:16:05+05:30',
-      device: 'Android GeoCam / KKH-Citizen',
-    },
-  ];
-  const app1Ai = analyzeTreeEvidence({ photos: app1Photos, requestedTrees: app1Requested });
+  const existingUsers = await User.countDocuments();
+  if (existingUsers > 0 && !reset) {
+    return { seeded: false };
+  }
 
-  const app1 = {
-    id: 'KKH42-2026-0101',
-    createdAt: '2026-12-08T09:30:00+05:30',
-    applicantCategory: 'Individual Citizen',
-    applicantName: 'Selvamani Nadar',
-    applicantPhone: '+91 94431 28410',
-    applicantEmail: 'selvamani.thuckalay@example.in',
-    taluk: 'Padmanabhapuram (Kalkulam)',
-    village: 'Thuckalay',
-    surveyNumber: '412/3B',
-    gpsPolygon: '8.2461° N, 77.3194° E (0.42 Acres Patta Plot)',
-    reason: 'Two mature Tamarind trunks leaning dangerously over tiled residential roof & 6 aged Jackfruit trees obstructing agricultural drip line.',
-    legalDocs: [
-      { type: 'ID Proof (Aadhaar / Voter ID)', refNo: 'AADHAAR-XXXX-8921', fileName: 'selvamani_aadhaar_masked.pdf', verified: true },
-      { type: 'Patta / Chitta Land Ownership', refNo: 'PATTA-THK-1184/2021', fileName: 'patta_412_3B_ec.pdf', verified: true },
-      { type: 'Survey Sketch & FMB Extract', refNo: 'FMB-412-3B', fileName: 'fmb_thuckalay_412.pdf', verified: true },
-    ],
-    requestedTrees: app1Requested,
-    photos: app1Photos,
-    aiAnalysis: app1Ai,
-    requiresForestClearance: false,
-    assignedInspector: null,
-    status: 'PENDING_VAO',
-    workflowHistory: [
-      {
-        stage: 'SUBMITTED',
-        actorRole: 'Applicant',
-        actorName: 'Selvamani Nadar',
-        status: 'COMPLETED',
-        remarks: 'Submitted Patta/Chitta and geo-tagged photos for 8 trees in Survey 412/3B.',
-        timestamp: '2026-12-08T09:30:00+05:30',
-        signatureHash: generateSignatureHash('Selvamani Nadar', 'Applicant', 'KKH42-2026-0101', 'Initial Submission', '2026-12-08T09:30:00+05:30'),
-      },
-    ],
-    workers: [
-      {
-        id: 'WK-101-1',
-        name: 'M. Kumarasamy',
-        verifiedId: 'ESHRAM-TN-441029',
-        phone: '98421 77012',
-        role: 'Cutter',
-        emergencyContact: 'Lakshmi (98421 77013)',
-        safety: { helmet: true, harness: true, firstAid: true, insuranceActive: true },
-        attendanceMarked: false,
-        wageAmount: 1800,
-        dbtStatus: 'Pending',
-        dbtRef: null,
-      },
-      {
-        id: 'WK-101-2',
-        name: 'P. Rajan',
-        verifiedId: 'ESHRAM-TN-441088',
-        phone: '98421 66320',
-        role: 'Loader',
-        emergencyContact: 'Meena (98421 66321)',
-        safety: { helmet: true, harness: false, firstAid: true, insuranceActive: true },
-        attendanceMarked: false,
-        wageAmount: 1200,
-        dbtStatus: 'Pending',
-        dbtRef: null,
-      },
-    ],
-    permit: null,
-    loadDetails: null,
-    loadComparison: null,
-    transitPass: null,
-    checkPostVerification: null,
-    importExport: null,
-  };
+  await getActiveSettings();
+  const passwordHash = await bcrypt.hash('arbor-demo-pass', 10);
 
-  // Application 2: Ready for Sub-Collector Approval
-  const app2Requested = [
-    { species: 'Rubber', count: 12 },
-    { species: 'Teak', count: 3 },
-  ];
-  const app2Photos = [
+  // 1. Seed 13 KKH-42 roles + 2nd Joint Co-Owner Landowner (Dummy Data Only)
+  const users = await User.insertMany([
     {
-      id: 'PH-102-A',
-      label: 'Campus East Block Rubber & Teak Stand',
-      preset: 'teak_plantation',
-      gps: '8.3174° N, 77.2128° E',
-      accuracy: '±2.4m',
-      timestamp: '2026-12-06T11:05:10+05:30',
-      device: 'iOS FieldCam / KKH-Institution',
-    },
-  ];
-  const app2Ai = analyzeTreeEvidence({ photos: app2Photos, requestedTrees: app2Requested });
-
-  const app2 = {
-    id: 'KKH42-2026-0102',
-    createdAt: '2026-12-06T11:20:00+05:30',
-    applicantCategory: 'Institution',
-    applicantName: "St. Xavier's Educational Trust, Kuzhithurai",
-    applicantPhone: '+91 4651 260412',
-    applicantEmail: 'estate@stxavierskuzhithurai.edu.in',
-    taluk: 'Vilavancode',
-    village: 'Kuzhithurai',
-    surveyNumber: '188/1A',
-    gpsPolygon: '8.3174° N, 77.2128° E (1.85 Acres Institutional Campus)',
-    reason: 'Clearing aged non-yielding Rubber trees & 3 Teak trees for approved Women Polytechnic Hostel block (2:1 replanting commitment uploaded).',
-    legalDocs: [
-      { type: 'Trust Registration Certificate', refNo: 'TN-TRUST-REG-1998/442', fileName: 'trust_reg_cert.pdf', verified: true },
-      { type: 'Board / Governing Resolution', refNo: 'RES-2026-11-04', fileName: 'board_resolution_signed.pdf', verified: true },
-      { type: 'Registered Land Sale Deed', refNo: 'DOC-2004-3192-VLV', fileName: 'campus_land_deed.pdf', verified: true },
-    ],
-    requestedTrees: app2Requested,
-    photos: app2Photos,
-    aiAnalysis: app2Ai,
-    requiresForestClearance: true,
-    assignedInspector: {
-      id: 'VAO-KK-03',
-      name: 'K. Balakrishnan',
-      title: 'VAO, Kuzhithurai Firka',
-      assignedAt: '2026-12-06T11:25:00+05:30',
-      method: 'Randomized Anti-Collusion Assignment (Seed #88412)',
-    },
-    status: 'PENDING_SUB_COLLECTOR',
-    workflowHistory: [
-      {
-        stage: 'SUBMITTED',
-        actorRole: 'Applicant',
-        actorName: "St. Xavier's Educational Trust",
-        status: 'COMPLETED',
-        remarks: 'Institutional application submitted with Trust Resolution and 2:1 sapling afforestation bond.',
-        timestamp: '2026-12-06T11:20:00+05:30',
-        signatureHash: generateSignatureHash("St. Xavier's Trust", 'Applicant', 'KKH42-2026-0102', 'Submitted', '2026-12-06T11:20:00+05:30'),
-      },
-      {
-        stage: 'VAO_VERIFICATION',
-        actorRole: 'VAO',
-        actorName: 'K. Balakrishnan (VAO, Kuzhithurai)',
-        status: 'COMPLETED',
-        remarks: 'Physical boundary & survey 188/1A verified. Marked 12 senile Rubber + 3 Teak trees with paint tags.',
-        timestamp: '2026-12-07T10:15:00+05:30',
-        signatureHash: generateSignatureHash('K. Balakrishnan', 'VAO', 'KKH42-2026-0102', 'Verified 15 trees', '2026-12-07T10:15:00+05:30'),
-      },
-      {
-        stage: 'TAHSILDAR_REVIEW',
-        actorRole: 'Tahsildar',
-        actorName: 'Thiru. V. Senthil Nathan (Tahsildar, Vilavancode)',
-        status: 'COMPLETED',
-        remarks: 'Title deed & Encumbrance Certificate verified. Recommended for Forest clearance & Sub-Collector approval.',
-        timestamp: '2026-12-07T16:40:00+05:30',
-        signatureHash: generateSignatureHash('Thiru. V. Senthil Nathan', 'Tahsildar', 'KKH42-2026-0102', 'Recommended', '2026-12-07T16:40:00+05:30'),
-      },
-      {
-        stage: 'FOREST_CLEARANCE',
-        actorRole: 'Forest Officer',
-        actorName: 'Thiru. N. Aravind, IFS (Range Officer)',
-        status: 'COMPLETED',
-        remarks: 'Scheduled Teak timber (3 trees, ~67.5 cu.ft) inspected; hammer-mark registration approved subject to transit pass.',
-        timestamp: '2026-12-08T14:20:00+05:30',
-        signatureHash: generateSignatureHash('Thiru. N. Aravind', 'Forest Officer', 'KKH42-2026-0102', 'Forest NOC Granted', '2026-12-08T14:20:00+05:30'),
-      },
-    ],
-    workers: [
-      {
-        id: 'WK-102-1',
-        name: 'A. Thangapandi',
-        verifiedId: 'ESHRAM-TN-559201',
-        phone: '94420 11890',
-        role: 'Supervisor',
-        emergencyContact: 'Selvi (94420 11891)',
-        safety: { helmet: true, harness: true, firstAid: true, insuranceActive: true },
-        attendanceMarked: false,
-        wageAmount: 2200,
-        dbtStatus: 'Pending',
-        dbtRef: null,
-      },
-      {
-        id: 'WK-102-2',
-        name: 'S. Murugan',
-        verifiedId: 'ESHRAM-TN-559244',
-        phone: '94420 33219',
-        role: 'Cutter',
-        emergencyContact: 'Kavitha (94420 33210)',
-        safety: { helmet: true, harness: true, firstAid: true, insuranceActive: true },
-        attendanceMarked: false,
-        wageAmount: 1900,
-        dbtStatus: 'Pending',
-        dbtRef: null,
-      },
-      {
-        id: 'WK-102-3',
-        name: 'R. Jesuraj',
-        verifiedId: 'ESHRAM-TN-559299',
-        phone: '94420 44901',
-        role: 'Loader',
-        emergencyContact: 'Mary (94420 44902)',
-        safety: { helmet: true, harness: true, firstAid: true, insuranceActive: true },
-        attendanceMarked: false,
-        wageAmount: 1350,
-        dbtStatus: 'Pending',
-        dbtRef: null,
-      },
-    ],
-    permit: null,
-    loadDetails: null,
-    loadComparison: null,
-    transitPass: null,
-    checkPostVerification: null,
-    importExport: null,
-  };
-
-  // Application 3: In Transit with AI Load Discrepancy Flag
-  const app3Requested = [
-    { species: 'Teak', count: 8 },
-    { species: 'Tamarind', count: 4 },
-  ];
-  const app3Photos = [
-    {
-      id: 'PH-103-A',
-      label: 'SH-90 Road Widening Alignment KM 14+200',
-      preset: 'teak_plantation',
-      gps: '8.2218° N, 77.2984° E',
-      accuracy: '±2.1m',
-      timestamp: '2026-12-03T10:02:00+05:30',
-      device: 'PWD Field Tablet / TN-GOV',
-    },
-  ];
-  const app3Ai = analyzeTreeEvidence({ photos: app3Photos, requestedTrees: app3Requested });
-
-  const app3Permit = {
-    permitNumber: 'KKH42-PERM-2026-0103',
-    issuedAt: '2026-12-05T15:10:00+05:30',
-    validFrom: '2026-12-05',
-    validTo: '2026-12-20',
-    permittedTrees: app3Requested,
-    totalPermittedCount: 12,
-    maxVolumeCuFt: 276.0,
-    gpsPolygon: '8.2218° N, 77.2984° E (SH-90 Corridor)',
-    issuedBy: 'Dr. R. Subramanian, IAS — Sub-Collector, Padmanabhapuram',
-    signatureHash: generateSignatureHash('Dr. R. Subramanian, IAS', 'Sub-Collector', 'KKH42-2026-0103', 'Permit Approved for PWD Road Safety', '2026-12-05T15:10:00+05:30'),
-  };
-
-  const app3Load = {
-    loggedAt: '2026-12-09T11:45:00+05:30',
-    logCount: 16,
-    volumeCuFt: 334.0,
-    speciesBreakdown: [
-      { species: 'Teak', logCount: 12 },
-      { species: 'Tamarind', logCount: 4 },
-    ],
-    vehicleReg: 'TN-74-AX-4821',
-    driverName: 'V. Kannan',
-    driverLicense: 'TN74-20160019482',
-    destination: 'Govt Timber Depot, Thiruvananthapuram Border Yard',
-    loadPhotos: [
-      {
-        id: 'LD-103-A',
-        label: 'Loaded Truck Rear Timber Stack',
-        preset: 'timber_truck',
-        gps: '8.2220° N, 77.2989° E',
-        timestamp: '2026-12-09T11:42:00+05:30',
-      },
-    ],
-  };
-
-  const app3 = {
-    id: 'KKH42-2026-0103',
-    createdAt: '2026-12-03T10:30:00+05:30',
-    applicantCategory: 'Government Department',
-    applicantName: 'PWD Highways Division, Nagercoil / Kalkulam',
-    applicantPhone: '+91 4652 278110',
-    applicantEmail: 'ee.highways.kk@tn.gov.in',
-    taluk: 'Kalkulam',
-    village: 'Thickanamcode',
-    surveyNumber: '92/4 (Govt Poramboke Road Margin)',
-    gpsPolygon: '8.2218° N, 77.2984° E (SH-90 Corridor)',
-    reason: 'Emergency curve-widening and high-tension line clearance along State Highway 90.',
-    legalDocs: [
-      { type: 'Department Work Order', refNo: 'GO-PWD-KK-2026-419', fileName: 'pwd_work_order_sh90.pdf', verified: true },
-      { type: 'Official Authorization Letter', refNo: 'AUTH-CE-HWY-882', fileName: 'ee_authorization_letter.pdf', verified: true },
-    ],
-    requestedTrees: app3Requested,
-    photos: app3Photos,
-    aiAnalysis: app3Ai,
-    requiresForestClearance: true,
-    assignedInspector: {
-      id: 'VAO-KK-02',
-      name: 'S. Anitha Kumari',
-      title: 'VAO, Thiruvattar Firka (Cross-Zone Anti-Collusion)',
-      assignedAt: '2026-12-03T10:35:00+05:30',
-      method: 'Randomized Anti-Collusion Assignment (Seed #30914)',
-    },
-    status: 'FLAGGED_AT_CHECKPOST',
-    workflowHistory: [
-      {
-        stage: 'SUBMITTED',
-        actorRole: 'Applicant',
-        actorName: 'PWD Highways Division',
-        status: 'COMPLETED',
-        remarks: 'Department work order & corridor alignment attached.',
-        timestamp: '2026-12-03T10:30:00+05:30',
-        signatureHash: generateSignatureHash('PWD Highways', 'Applicant', 'KKH42-2026-0103', 'Submitted', '2026-12-03T10:30:00+05:30'),
-      },
-      {
-        stage: 'VAO_VERIFICATION',
-        actorRole: 'VAO',
-        actorName: 'S. Anitha Kumari (Cross-Zone VAO)',
-        status: 'COMPLETED',
-        remarks: '8 Teak + 4 Tamarind trees verified on SH-90 margin.',
-        timestamp: '2026-12-04T09:50:00+05:30',
-        signatureHash: generateSignatureHash('S. Anitha Kumari', 'VAO', 'KKH42-2026-0103', 'Verified 12 trees', '2026-12-04T09:50:00+05:30'),
-      },
-      {
-        stage: 'TAHSILDAR_REVIEW',
-        actorRole: 'Tahsildar',
-        actorName: 'Tmt. P. Kavitha (Tahsildar, Kalkulam)',
-        status: 'COMPLETED',
-        remarks: 'Highway poramboke boundary validated.',
-        timestamp: '2026-12-04T15:30:00+05:30',
-        signatureHash: generateSignatureHash('Tmt. P. Kavitha', 'Tahsildar', 'KKH42-2026-0103', 'Approved', '2026-12-04T15:30:00+05:30'),
-      },
-      {
-        stage: 'FOREST_CLEARANCE',
-        actorRole: 'Forest Officer',
-        actorName: 'Thiru. N. Aravind, IFS',
-        status: 'COMPLETED',
-        remarks: 'Teak timber marking completed; strict log tally required at transit.',
-        timestamp: '2026-12-05T11:20:00+05:30',
-        signatureHash: generateSignatureHash('Thiru. N. Aravind', 'Forest Officer', 'KKH42-2026-0103', 'Forest Clearance', '2026-12-05T11:20:00+05:30'),
-      },
-      {
-        stage: 'SUB_COLLECTOR_APPROVAL',
-        actorRole: 'Sub-Collector',
-        actorName: 'Dr. R. Subramanian, IAS',
-        status: 'COMPLETED',
-        remarks: 'Final Permit KKH42-PERM-2026-0103 issued for 12 trees.',
-        timestamp: '2026-12-05T15:10:00+05:30',
-        signatureHash: app3Permit.signatureHash,
-      },
-    ],
-    workers: [
-      {
-        id: 'WK-103-1',
-        name: 'C. Velmurugan',
-        verifiedId: 'ESHRAM-TN-772190',
-        phone: '94439 10293',
-        role: 'Cutter',
-        emergencyContact: 'Devi (94439 10294)',
-        safety: { helmet: true, harness: true, firstAid: true, insuranceActive: true },
-        attendanceMarked: true,
-        wageAmount: 2100,
-        dbtStatus: 'Credited via PFMS/DBT',
-        dbtRef: 'PFMS-KK-20261208-99412',
-      },
-      {
-        id: 'WK-103-2',
-        name: 'D. Sundar',
-        verifiedId: 'ESHRAM-TN-772204',
-        phone: '94439 55102',
-        role: 'Loader',
-        emergencyContact: 'Valli (94439 55103)',
-        safety: { helmet: true, harness: true, firstAid: true, insuranceActive: true },
-        attendanceMarked: true,
-        wageAmount: 1500,
-        dbtStatus: 'Credited via PFMS/DBT',
-        dbtRef: 'PFMS-KK-20261208-99413',
-      },
-    ],
-    permit: app3Permit,
-    loadDetails: app3Load,
-    loadComparison: compareLoadVsPermit({ permit: app3Permit, requestedTrees: app3Requested }, app3Load),
-    transitPass: {
-      passId: 'TP-KKH42-2026-0103',
-      issuedAt: '2026-12-09T11:46:00+05:30',
-      validUntil: '2026-12-10T11:46:00+05:30',
-      origin: 'Thickanamcode (Kalkulam)',
-      checkPostId: 'CP-01',
-      checkPostName: 'Kaliyakkavilai Border Check-Post',
-      destination: 'Govt Timber Depot, Thiruvananthapuram Border Yard',
-      routeProgressPct: 72,
-      currentGps: '8.3385° N, 77.1782° E',
-    },
-    checkPostVerification: {
-      status: 'FLAGGED',
-      checkPostId: 'CP-01',
-      checkPostName: 'Kaliyakkavilai Border Check-Post',
-      inspectorName: 'Inspector S. Rajendran',
-      inspectedAt: '2026-12-09T13:10:00+05:30',
-      remarks: 'Vehicle TN-74-AX-4821 intercepted per AI Load Discrepancy Red Alert (+4 extra Teak logs detected). Held at bay for physical timber scaling.',
-    },
-    importExport: {
-      type: 'Interstate Transit',
-      customsOrBorderBillNo: 'TN-KL-TIMBER-88412',
-      originCertRef: 'CERT-ORG-KK-2026-103',
-      portOrBorder: 'Kaliyakkavilai Interstate Border (TN-KL)',
-      destinationEvidence: 'Awaiting clearance pending discrepancy resolution',
-      status: 'ON_HOLD',
-    },
-  };
-
-  // Application 4: Completed & Export Cleared
-  const app4Requested = [{ species: 'Rubber', count: 10 }];
-  const app4Photos = [
-    {
-      id: 'PH-104-A',
-      label: 'Thiruvattar Mature Rubber Block',
-      preset: 'rubber_grove',
-      gps: '8.3292° N, 77.2691° E',
-      accuracy: '±2.0m',
-      timestamp: '2026-11-28T08:40:00+05:30',
-      device: 'Citizen GeoCam',
-    },
-  ];
-  const app4Permit = {
-    permitNumber: 'KKH42-PERM-2026-0104',
-    issuedAt: '2026-12-01T14:00:00+05:30',
-    validFrom: '2026-12-01',
-    validTo: '2026-12-15',
-    permittedTrees: app4Requested,
-    totalPermittedCount: 10,
-    maxVolumeCuFt: 95.0,
-    gpsPolygon: '8.3292° N, 77.2691° E (Thiruvattar Plot 74/2)',
-    issuedBy: 'Dr. R. Subramanian, IAS — Sub-Collector, Padmanabhapuram',
-    signatureHash: generateSignatureHash('Dr. R. Subramanian, IAS', 'Sub-Collector', 'KKH42-2026-0104', 'Approved for Rubber Replanting', '2026-12-01T14:00:00+05:30'),
-  };
-  const app4Load = {
-    loggedAt: '2026-12-04T10:15:00+05:30',
-    logCount: 10,
-    volumeCuFt: 92.5,
-    speciesBreakdown: [{ species: 'Rubber', logCount: 10 }],
-    vehicleReg: 'TN-74-BZ-1190',
-    driverName: 'M. Selvam',
-    driverLicense: 'TN74-20140008812',
-    destination: 'Colachel Timber Export Processing Terminal',
-    loadPhotos: [
-      {
-        id: 'LD-104-A',
-        label: 'Rubber Timber Load Verified',
-        preset: 'timber_truck',
-        gps: '8.3292° N, 77.2691° E',
-        timestamp: '2026-12-04T10:12:00+05:30',
-      },
-    ],
-  };
-
-  const app4 = {
-    id: 'KKH42-2026-0104',
-    createdAt: '2026-11-28T09:00:00+05:30',
-    applicantCategory: 'Individual Citizen',
-    applicantName: 'Meenakshi Sundaram',
-    applicantPhone: '+91 94425 89100',
-    applicantEmail: 'meenakshi.estate@example.in',
-    taluk: 'Kalkulam',
-    village: 'Thiruvattar',
-    surveyNumber: '74/2',
-    gpsPolygon: '8.3292° N, 77.2691° E (Thiruvattar Plot 74/2)',
-    reason: 'Replanting 28-year-old low-latex Rubber block under Rubber Board subsidy.',
-    legalDocs: [
-      { type: 'ID Proof (Aadhaar / Voter ID)', refNo: 'AADHAAR-XXXX-3104', fileName: 'meenakshi_id.pdf', verified: true },
-      { type: 'Patta / Chitta Land Ownership', refNo: 'PATTA-TVT-994/2018', fileName: 'patta_74_2.pdf', verified: true },
-    ],
-    requestedTrees: app4Requested,
-    photos: app4Photos,
-    aiAnalysis: analyzeTreeEvidence({ photos: app4Photos, requestedTrees: app4Requested }),
-    requiresForestClearance: false,
-    assignedInspector: {
-      id: 'VAO-KK-02',
-      name: 'S. Anitha Kumari',
-      title: 'VAO, Thiruvattar Firka',
-      assignedAt: '2026-11-28T09:10:00+05:30',
-      method: 'Randomized Anti-Collusion Assignment (Seed #14802)',
-    },
-    status: 'CLEARED_COMPLETED',
-    workflowHistory: [
-      {
-        stage: 'SUBMITTED',
-        actorRole: 'Applicant',
-        actorName: 'Meenakshi Sundaram',
-        status: 'COMPLETED',
-        remarks: 'Rubber Board replanting permit request.',
-        timestamp: '2026-11-28T09:00:00+05:30',
-        signatureHash: generateSignatureHash('Meenakshi Sundaram', 'Applicant', 'KKH42-2026-0104', 'Submitted', '2026-11-28T09:00:00+05:30'),
-      },
-      {
-        stage: 'VAO_VERIFICATION',
-        actorRole: 'VAO',
-        actorName: 'S. Anitha Kumari',
-        status: 'COMPLETED',
-        remarks: '10 senile rubber trees confirmed.',
-        timestamp: '2026-11-29T11:30:00+05:30',
-        signatureHash: generateSignatureHash('S. Anitha Kumari', 'VAO', 'KKH42-2026-0104', 'Verified', '2026-11-29T11:30:00+05:30'),
-      },
-      {
-        stage: 'TAHSILDAR_REVIEW',
-        actorRole: 'Tahsildar',
-        actorName: 'Tmt. P. Kavitha',
-        status: 'COMPLETED',
-        remarks: 'Patta 74/2 verified.',
-        timestamp: '2026-11-30T15:10:00+05:30',
-        signatureHash: generateSignatureHash('Tmt. P. Kavitha', 'Tahsildar', 'KKH42-2026-0104', 'Approved', '2026-11-30T15:10:00+05:30'),
-      },
-      {
-        stage: 'SUB_COLLECTOR_APPROVAL',
-        actorRole: 'Sub-Collector',
-        actorName: 'Dr. R. Subramanian, IAS',
-        status: 'COMPLETED',
-        remarks: 'Permit issued.',
-        timestamp: '2026-12-01T14:00:00+05:30',
-        signatureHash: app4Permit.signatureHash,
-      },
-    ],
-    workers: [
-      {
-        id: 'WK-104-1',
-        name: 'R. Mani',
-        verifiedId: 'ESHRAM-TN-310901',
-        phone: '94421 20011',
-        role: 'Cutter',
-        emergencyContact: 'Radha (94421 20012)',
-        safety: { helmet: true, harness: true, firstAid: true, insuranceActive: true },
-        attendanceMarked: true,
-        wageAmount: 1950,
-        dbtStatus: 'Credited via PFMS/DBT',
-        dbtRef: 'PFMS-KK-20261204-51002',
-      },
-    ],
-    permit: app4Permit,
-    loadDetails: app4Load,
-    loadComparison: compareLoadVsPermit({ permit: app4Permit, requestedTrees: app4Requested }, app4Load),
-    transitPass: {
-      passId: 'TP-KKH42-2026-0104',
-      issuedAt: '2026-12-04T10:16:00+05:30',
-      validUntil: '2026-12-05T10:16:00+05:30',
-      origin: 'Thiruvattar (Kalkulam)',
-      checkPostId: 'CP-04',
-      checkPostName: 'Colachel Port Customs Gate',
-      destination: 'Colachel Timber Export Processing Terminal',
-      routeProgressPct: 100,
-      currentGps: '8.1745° N, 77.2562° E',
-    },
-    checkPostVerification: {
-      status: 'CLEARED',
-      checkPostId: 'CP-04',
-      checkPostName: 'Colachel Port Customs Gate',
-      inspectorName: 'Port Inspector A. Joseph',
-      inspectedAt: '2026-12-04T13:45:00+05:30',
-      remarks: 'QR Transit Pass & 10 Rubber logs verified against permit. Cleared into port bonded yard.',
-    },
-    importExport: {
-      type: 'Export / Port Dispatch',
-      customsOrBorderBillNo: 'SB-COLACHEL-2026-7712',
-      originCertRef: 'COO-TN-KK-2026-0104',
-      portOrBorder: 'Colachel Port Customs Gate',
-      destinationEvidence: 'Port Gate Weighbridge Slip #WB-4410 & Vessel Manifest attached',
-      status: 'CLEARED',
-    },
-  };
-
-  const alerts = [
-    {
-      id: 'ALT-9001',
-      severity: 'CRITICAL',
-      source: 'AI Load Comparator',
-      zone: 'Kaliyakkavilai Check-Post (NH-66)',
-      applicationId: 'KKH42-2026-0103',
-      title: 'AI Load Discrepancy Flagged (+4 Excess Logs)',
-      message: 'Truck TN-74-AX-4821 logged 16 logs (334 cu.ft) against Permit KKH42-PERM-2026-0103 ceiling of 12 trees (276 cu.ft).',
-      timestamp: '2026-12-09T11:46:12+05:30',
-      acknowledged: false,
+      name: 'Sample Applicant Contractor',
+      email: 'applicant@arbor-kk.example',
+      passwordHash,
+      role: 'APPLICANT',
+      departmentTitle: 'Registered Timber Buyer / Applicant',
+      maskedId: 'XXXX-XXXX-4101',
+      phone: '+91 90000 00101',
+      jurisdiction: { division: 'Padmanabhapuram Sub-Division', taluks: ['Kalkulam', 'Vilavancode', 'Thovalai'], villages: [], ranges: [] },
     },
     {
-      id: 'ALT-9002',
-      severity: 'HIGH',
-      source: 'Edge Acoustic Sensor #KK-SND-04',
-      zone: 'Thuckalay Revenue Zone (Buffer 1.2km)',
-      applicationId: null,
-      title: 'Acoustic Chainsaw Signature Outside Permitted Hours',
-      message: '98 dB 2-stroke chainsaw harmonic detected at 22:14 IST near 8.2489° N, 77.3140° E (Curfew window 19:00–06:00).',
-      timestamp: '2026-12-08T22:14:40+05:30',
-      acknowledged: false,
+      name: 'Sample Landowner Selvam',
+      email: 'landowner@arbor-kk.example',
+      passwordHash,
+      role: 'LANDOWNER',
+      departmentTitle: 'Patta Holder (Primary)',
+      maskedId: 'XXXX-XXXX-5201',
+      phone: '+91 90000 00102',
+      jurisdiction: { division: 'Padmanabhapuram Sub-Division', villages: ['Thuckalay', 'Pechiparai', 'Tirparappu'] },
+      consentDefault: true,
     },
     {
-      id: 'ALT-9003',
-      severity: 'MEDIUM',
-      source: 'Check-Post ANPR Camera #CP01-CAM2',
-      zone: 'Kaliyakkavilai Border Check-Post',
-      applicationId: 'KKH42-2026-0103',
-      title: 'Timber Carrier Intercepted for Physical Scaling',
-      message: 'ANPR matched TN-74-AX-4821 arriving at Bay 2; automated gate boom locked pending inspector verification.',
-      timestamp: '2026-12-09T13:10:05+05:30',
-      acknowledged: true,
-    },
-  ];
-
-  const auditLogs = makeAuditChain([
-    {
-      timestamp: '2026-12-05T15:10:00+05:30',
-      applicationId: 'KKH42-2026-0103',
-      actorRole: 'Sub-Collector',
-      actorName: 'Dr. R. Subramanian, IAS',
-      action: 'PERMIT_ISSUED',
-      details: 'Issued QR Permit KKH42-PERM-2026-0103 for 12 trees (PWD Highways SH-90).',
+      name: 'Sample Co-Owner Meenakshi',
+      email: 'coowner@arbor-kk.example',
+      passwordHash,
+      role: 'LANDOWNER',
+      departmentTitle: 'Joint Patta Co-Owner',
+      maskedId: 'XXXX-XXXX-5202',
+      phone: '+91 90000 00103',
+      jurisdiction: { division: 'Padmanabhapuram Sub-Division', villages: ['Pechiparai'] },
+      consentDefault: true,
     },
     {
-      timestamp: '2026-12-06T11:20:00+05:30',
-      applicationId: 'KKH42-2026-0102',
-      actorRole: 'Applicant',
-      actorName: "St. Xavier's Educational Trust",
-      action: 'APPLICATION_SUBMITTED',
-      details: 'Submitted 15 trees (12 Rubber, 3 Teak) in Kuzhithurai Survey 188/1A.',
+      name: 'Sample VAO Thuckalay-Zone',
+      email: 'vao@arbor-kk.example',
+      passwordHash,
+      role: 'VAO',
+      departmentTitle: 'Village Administrative Officer',
+      maskedId: 'XXXX-XXXX-6101',
+      phone: '+91 90000 00104',
+      jurisdiction: {
+        division: 'Padmanabhapuram Sub-Division',
+        taluks: ['Kalkulam', 'Thovalai', 'Vilavancode'],
+        villages: ['Thuckalay', 'Pechiparai', 'Kulasekaram', 'Boothapandi', 'Aralvaimozhi', 'Tirparappu', 'Mylaudy', 'Kuzhithurai'],
+      },
     },
     {
-      timestamp: '2026-12-07T16:40:00+05:30',
-      applicationId: 'KKH42-2026-0102',
-      actorRole: 'Tahsildar',
-      actorName: 'Thiru. V. Senthil Nathan',
-      action: 'STAGE_APPROVED',
-      details: 'Tahsildar review completed; forwarded for Forest Dept & Sub-Collector approval.',
+      name: 'Sample Tahsildar Kalkulam',
+      email: 'tahsildar@arbor-kk.example',
+      passwordHash,
+      role: 'TAHSILDAR',
+      departmentTitle: 'Taluk Office Tahsildar',
+      maskedId: 'XXXX-XXXX-6201',
+      phone: '+91 90000 00105',
+      jurisdiction: {
+        division: 'Padmanabhapuram Sub-Division',
+        taluks: ['Kalkulam', 'Thovalai', 'Vilavancode'],
+      },
     },
     {
-      timestamp: '2026-12-08T09:30:00+05:30',
-      applicationId: 'KKH42-2026-0101',
-      actorRole: 'Applicant',
-      actorName: 'Selvamani Nadar',
-      action: 'APPLICATION_SUBMITTED',
-      details: 'Submitted 8 trees (6 Jackfruit, 2 Tamarind) in Thuckalay Survey 412/3B.',
+      name: 'Sample DFO Office Clerk',
+      email: 'clerk@arbor-kk.example',
+      passwordHash,
+      role: 'DFO_OFFICE_CLERK',
+      departmentTitle: 'Scrutiny Desk, District Forest Office',
+      maskedId: 'XXXX-XXXX-7101',
+      phone: '+91 90000 00106',
+      jurisdiction: { division: 'Kanniyakumari Forest Division' },
     },
     {
-      timestamp: '2026-12-08T14:20:00+05:30',
-      applicationId: 'KKH42-2026-0102',
-      actorRole: 'Forest Officer',
-      actorName: 'Thiru. N. Aravind, IFS',
-      action: 'FOREST_NOC_GRANTED',
-      details: 'Forest clearance granted for 3 Teak trees; ready for Sub-Collector final signature.',
+      name: 'Sample District Forest Officer',
+      email: 'dfo@arbor-kk.example',
+      passwordHash,
+      role: 'DFO',
+      departmentTitle: 'DFO Kanniyakumari Division',
+      maskedId: 'XXXX-XXXX-7201',
+      phone: '+91 90000 00107',
+      jurisdiction: { division: 'Kanniyakumari Forest Division', ranges: ['Kulasekaram Range', 'Boothapandi Range'] },
     },
     {
-      timestamp: '2026-12-09T11:46:00+05:30',
-      applicationId: 'KKH42-2026-0103',
-      actorRole: 'AI Comparator',
-      actorName: 'KKH42-LoadAudit-Engine',
-      action: 'LOAD_DISCREPANCY_FLAGGED',
-      details: 'Critical exceedance flagged: 16 logs (334 cu.ft) vs 12 permitted trees (276 cu.ft).',
+      name: 'Sample Forest Range Officer',
+      email: 'fro@arbor-kk.example',
+      passwordHash,
+      role: 'FRO',
+      departmentTitle: 'Range Officer (Kulasekaram & Boothapandi)',
+      maskedId: 'XXXX-XXXX-7301',
+      phone: '+91 90000 00108',
+      jurisdiction: { division: 'Kanniyakumari Forest Division', ranges: ['Kulasekaram Range', 'Boothapandi Range'] },
     },
     {
-      timestamp: '2026-12-09T13:10:00+05:30',
-      applicationId: 'KKH42-2026-0103',
-      actorRole: 'Check-Post Inspector',
-      actorName: 'Inspector S. Rajendran',
-      action: 'CHECKPOST_DETAINED',
-      details: 'Detained TN-74-AX-4821 at Kaliyakkavilai Check-Post for timber scaling.',
+      name: 'Sample Forester Enumerator',
+      email: 'forester@arbor-kk.example',
+      passwordHash,
+      role: 'FORESTER',
+      departmentTitle: 'Section Forester / Enumeration Officer',
+      maskedId: 'XXXX-XXXX-7401',
+      phone: '+91 90000 00109',
+      jurisdiction: { division: 'Kanniyakumari Forest Division', ranges: ['Kulasekaram Range', 'Boothapandi Range'] },
+    },
+    {
+      name: 'Sample Committee Secretary (PA)',
+      email: 'secretary@arbor-kk.example',
+      passwordHash,
+      role: 'COMMITTEE_SECRETARY',
+      departmentTitle: 'PA (General) to Collector',
+      maskedId: 'XXXX-XXXX-8101',
+      phone: '+91 90000 00110',
+      jurisdiction: { division: 'Kanniyakumari District' },
+    },
+    {
+      name: 'Sample Committee Member (EE Agri)',
+      email: 'committee@arbor-kk.example',
+      passwordHash,
+      role: 'COMMITTEE_MEMBER',
+      departmentTitle: 'Executive Engineer (Agriculture / Soil Conservation)',
+      maskedId: 'XXXX-XXXX-8201',
+      phone: '+91 90000 00111',
+      jurisdiction: { division: 'Kanniyakumari District' },
+    },
+    {
+      name: 'Sample District Collector',
+      email: 'collector@arbor-kk.example',
+      passwordHash,
+      role: 'DISTRICT_COLLECTOR',
+      departmentTitle: 'District Collector & Hill Area Committee Chair',
+      maskedId: 'XXXX-XXXX-8301',
+      phone: '+91 90000 00112',
+      jurisdiction: { division: 'Kanniyakumari District' },
+    },
+    {
+      name: 'Sample Sub-Collector Oversight',
+      email: 'subcollector@arbor-kk.example',
+      passwordHash,
+      role: 'SUB_COLLECTOR',
+      departmentTitle: "Sub-Collector's Office, Padmanabhapuram",
+      maskedId: 'XXXX-XXXX-8401',
+      phone: '+91 90000 00113',
+      jurisdiction: { division: 'Padmanabhapuram Sub-Division', taluks: ['Kalkulam', 'Vilavancode'] },
+    },
+    {
+      name: 'Sample Platform Admin',
+      email: 'admin@arbor-kk.example',
+      passwordHash,
+      role: 'ADMIN',
+      departmentTitle: 'System Master Data Administrator',
+      maskedId: 'XXXX-XXXX-9999',
+      phone: '+91 90000 00199',
+      jurisdiction: { division: 'District Control Room' },
     },
   ]);
 
-  return {
-    applications: [app1, app2, app3, app4],
-    alerts,
-    auditLogs,
+  const byEmail = Object.fromEntries(users.map((u) => [u.email, u]));
+  const applicant = byEmail['applicant@arbor-kk.example'];
+  const owner1 = byEmail['landowner@arbor-kk.example'];
+  const owner2 = byEmail['coowner@arbor-kk.example'];
+  const vao = byEmail['vao@arbor-kk.example'];
+  const tahsildar = byEmail['tahsildar@arbor-kk.example'];
+  const clerk = byEmail['clerk@arbor-kk.example'];
+  const dfo = byEmail['dfo@arbor-kk.example'];
+  const fro = byEmail['fro@arbor-kk.example'];
+  const secretary = byEmail['secretary@arbor-kk.example'];
+  const subCollector = byEmail['subcollector@arbor-kk.example'];
+
+  // 2. Seed 3 Taluks, 8 Villages (Hill Area & Non-Hill Area), 2 Ranges
+  await Village.insertMany([
+    { name: 'Thuckalay', taluk: 'Kalkulam', range: 'Kulasekaram Range', hillArea: false, ecoSensitive: false, centerGps: { lat: 8.241, lng: 77.315 } },
+    { name: 'Pechiparai', taluk: 'Kalkulam', range: 'Kulasekaram Range', hillArea: true, ecoSensitive: true, centerGps: { lat: 8.445, lng: 77.311 } },
+    { name: 'Kulasekaram', taluk: 'Kalkulam', range: 'Kulasekaram Range', hillArea: true, ecoSensitive: false, centerGps: { lat: 8.362, lng: 77.302 } },
+    { name: 'Boothapandi', taluk: 'Thovalai', range: 'Boothapandi Range', hillArea: true, ecoSensitive: false, centerGps: { lat: 8.267, lng: 77.441 } },
+    { name: 'Aralvaimozhi', taluk: 'Thovalai', range: 'Boothapandi Range', hillArea: false, ecoSensitive: false, centerGps: { lat: 8.255, lng: 77.541 } },
+    { name: 'Tirparappu', taluk: 'Kalkulam', range: 'Kulasekaram Range', hillArea: false, ecoSensitive: false, centerGps: { lat: 8.391, lng: 77.262 } },
+    { name: 'Mylaudy', taluk: 'Thovalai', range: 'Boothapandi Range', hillArea: false, ecoSensitive: false, centerGps: { lat: 8.151, lng: 77.482 } },
+    { name: 'Kuzhithurai', taluk: 'Vilavancode', range: 'Kulasekaram Range', hillArea: false, ecoSensitive: false, centerGps: { lat: 8.316, lng: 77.211 } },
+  ]);
+
+  const approvedPolygon = {
+    type: 'Polygon',
+    coordinates: [
+      [
+        [77.311, 8.237],
+        [77.319, 8.237],
+        [77.319, 8.245],
+        [77.311, 8.245],
+        [77.311, 8.237],
+      ],
+    ],
   };
+
+  // 3. Seed Dummy Survey Parcels (including joint ownership parcel 204/1B)
+  const parcels = await SurveyParcel.insertMany([
+    {
+      surveyNumber: '318/2A',
+      village: 'Thuckalay',
+      taluk: 'Kalkulam',
+      range: 'Kulasekaram Range',
+      landCategory: 'PATTA',
+      areaHectares: 0.65,
+      pattaNumber: 'PATTA-THK-318',
+      owners: [
+        { userId: owner1._id, name: owner1.name, maskedId: owner1.maskedId, ownerType: 'PRIMARY' },
+      ],
+      geometry: approvedPolygon,
+    },
+    {
+      surveyNumber: '204/1B',
+      village: 'Pechiparai',
+      taluk: 'Kalkulam',
+      range: 'Kulasekaram Range',
+      landCategory: 'HILL_PRIVATE_FOREST',
+      areaHectares: 1.4,
+      pattaNumber: 'PATTA-PEC-204',
+      owners: [
+        { userId: owner1._id, name: owner1.name, maskedId: owner1.maskedId, ownerType: 'PRIMARY' },
+        { userId: owner2._id, name: owner2.name, maskedId: owner2.maskedId, ownerType: 'CO_OWNER' },
+      ],
+      geometry: { type: 'Point', coordinates: [77.311, 8.445] },
+    },
+    {
+      surveyNumber: '512/3C',
+      village: 'Tirparappu',
+      taluk: 'Kalkulam',
+      range: 'Kulasekaram Range',
+      landCategory: 'PATTA',
+      areaHectares: 0.5,
+      pattaNumber: 'PATTA-TIR-512',
+      owners: [
+        { userId: owner1._id, name: owner1.name, maskedId: owner1.maskedId, ownerType: 'PRIMARY' },
+      ],
+      geometry: { type: 'Point', coordinates: [77.262, 8.391] },
+    },
+    {
+      surveyNumber: '78/4D',
+      village: 'Boothapandi',
+      taluk: 'Thovalai',
+      range: 'Boothapandi Range',
+      landCategory: 'PATTA',
+      areaHectares: 0.8,
+      pattaNumber: 'PATTA-BOO-078',
+      owners: [
+        { userId: owner1._id, name: owner1.name, maskedId: owner1.maskedId, ownerType: 'PRIMARY' },
+        { userId: owner2._id, name: owner2.name, maskedId: owner2.maskedId, ownerType: 'CO_OWNER' },
+      ],
+      geometry: { type: 'Point', coordinates: [77.441, 8.267] },
+    },
+    {
+      surveyNumber: '119/5A',
+      village: 'Kuzhithurai',
+      taluk: 'Vilavancode',
+      range: 'Kulasekaram Range',
+      landCategory: 'PATTA',
+      areaHectares: 0.35,
+      pattaNumber: 'PATTA-KUZ-119',
+      owners: [
+        { userId: owner1._id, name: owner1.name, maskedId: owner1.maskedId, ownerType: 'PRIMARY' },
+      ],
+      geometry: { type: 'Point', coordinates: [77.2114, 8.3168] },
+    },
+  ]);
+
+  const now = new Date();
+  const validFrom = new Date(now.getTime() - 2 * 86400 * 1000);
+  const validTo = new Date(now.getTime() + 18 * 86400 * 1000);
+
+  // 4A. SAMPLE FILE 1 (ROUTE_A): Approved Active Order covering Sensor D002
+  const treesA = [
+    { treeNo: 'T-01', species: 'Teak', count: 1, approxGirthCm: 112, lat: 8.241, lng: 77.315 },
+    { treeNo: 'T-02', species: 'Teak', count: 1, approxGirthCm: 98, lat: 8.2412, lng: 77.3153 },
+  ];
+  const hashA = computeTreeListHash({ surveyNumber: '318/2A', village: 'Thuckalay', trees: treesA });
+  const appA = await Application.create({
+    acknowledgmentNumber: 'KKH42-2026-1001',
+    orderNumber: 'ORD-2026-1001',
+    routeType: 'ROUTE_A',
+    effectiveRoute: 'ROUTE_A',
+    applicantId: applicant._id,
+    applicantType: 'BUYER_CONTRACTOR',
+    applicantName: applicant.name,
+    applicantMaskedId: applicant.maskedId,
+    firmDetails: { firmName: 'Sample Green Timber Traders', propertyMark: 'KK-TM-42' },
+    surveyParcelId: parcels[0]._id,
+    surveyNumber: '318/2A',
+    village: 'Thuckalay',
+    taluk: 'Kalkulam',
+    range: 'Kulasekaram Range',
+    landCategory: 'PATTA',
+    location: approvedPolygon,
+    purpose: 'sale',
+    trees: treesA,
+    totalTrees: 2,
+    treeListHash: hashA,
+    state: 'APPROVED',
+    revenueState: 'REVENUE_VERIFIED',
+    revenueVerified: true,
+    revenueRemarks: '[Tahsildar] Certified FMB & Patta verified for 318/2A.',
+    assignedFroId: fro._id,
+    assignedFroName: fro.name,
+    validFrom,
+    validTo,
+    submittedAt: new Date(now.getTime() - 8 * 86400 * 1000),
+    timeline: [
+      { stage: 'SUBMITTED', fromState: 'AWAITING_CONSENT', toState: 'SUBMITTED', actorId: applicant._id, actorRole: 'APPLICANT', actorName: applicant.name, action: 'APPLICATION_SUBMITTED', reason: 'Acknowledgment KKH42-2026-1001 issued.' },
+      { stage: 'REVENUE_VERIFIED', fromState: 'TAHSILDAR_PENDING', toState: 'REVENUE_VERIFIED', actorId: tahsildar._id, actorRole: 'TAHSILDAR', actorName: tahsildar.name, action: 'TAHSILDAR_APPROVE', reason: 'Title & FMB confirmed.' },
+      { stage: 'INSPECTED', fromState: 'INSPECTION_SCHEDULED', toState: 'INSPECTED', actorId: fro._id, actorRole: 'FRO', actorName: fro.name, action: 'INSPECTION_COMPLETED', reason: '2 Teak stems verified on site.' },
+      { stage: 'APPROVED', fromState: 'SANCTION_PENDING', toState: 'APPROVED', actorId: dfo._id, actorRole: 'DFO', actorName: dfo.name, action: 'PERMIT_ORDER_ISSUED', reason: 'Order ORD-2026-1001 issued by DFO.' },
+    ],
+  });
+
+  await Consent.create({
+    applicationId: appA._id,
+    ownerId: owner1._id,
+    ownerName: owner1.name,
+    surveyNumber: '318/2A',
+    exactTrees: treesA.map((t) => ({ species: t.species, count: t.count, approxGirthCm: t.approxGirthCm })),
+    treeListHash: hashA,
+    validityPeriodDays: 90,
+    damageResponsibilityAccepted: true,
+    paymentTerms: 'Sample agreed stumpage fee paid upon measurement.',
+    decision: 'ACCEPTED',
+    decidedAt: new Date(now.getTime() - 9 * 86400 * 1000),
+  });
+
+  await Inspection.create({
+    applicationId: appA._id,
+    assignedFroId: fro._id,
+    assignedFroName: fro.name,
+    scheduledDate: new Date(now.getTime() - 5 * 86400 * 1000),
+    enumerationItems: [
+      { treeNo: 'T-01', species: 'Teak', girthCm: 114, heightM: 12.5, lat: 8.241, lng: 77.315, recordedBy: fro._id, recordedByRole: 'FRO' },
+      { treeNo: 'T-02', species: 'Teak', girthCm: 99, heightM: 11.0, lat: 8.2412, lng: 77.3153, recordedBy: fro._id, recordedByRole: 'FRO' },
+    ],
+    mahazar: { froSigned: true, froSignedAt: now, froName: fro.name, vaoSigned: true, vaoSignedAt: now, vaoName: vao.name, landownerSigned: true, landownerSignedAt: now, landownerName: owner1.name, landownerOtpMock: '421001' },
+    reportFormName: 'Form II Field Inspection Report',
+    recommendation: 'RECOMMEND',
+    remarks: 'Both mature Teak trees match application and boundary pegs.',
+    submittedAt: new Date(now.getTime() - 4 * 86400 * 1000),
+  });
+
+  const orderA = new Order({
+    orderNumber: 'ORD-2026-1001',
+    applicationId: appA._id,
+    sanctioningAuthorityId: dfo._id,
+    sanctioningAuthorityRole: 'DFO',
+    sanctioningAuthorityName: dfo.name,
+    surveyNumber: '318/2A',
+    village: 'Thuckalay',
+    approvedTrees: [
+      { treeNo: 'T-01', species: 'Teak', girthCm: 114 },
+      { treeNo: 'T-02', species: 'Teak', girthCm: 99 },
+    ],
+    totalApprovedCount: 2,
+    validFrom,
+    validTo,
+    replantingCount: 10,
+    securityDepositInr: 3000,
+    conditions: 'Plant 10 native saplings; record felling before transit pass.',
+    qrVerifyUrl: '/verify/ORD-2026-1001',
+  });
+  const orderDocA = await createOfficialPdfDocument({
+    applicationId: appA._id,
+    docType: 'TREE_FELLING_ORDER_PDF',
+    stage: 'APPROVED',
+    issuedByRole: 'DFO',
+    issuedByUserId: dfo._id,
+    issuedByName: dfo.name,
+    filenamePrefix: 'order-ORD-2026-1001',
+    title: 'OFFICIAL TREE FELLING PERMISSION ORDER',
+    subtitle: 'Order No: ORD-2026-1001 | File: KKH42-2026-1001',
+    lines: buildPermitOrderLines({ app: appA, order: orderA }),
+    qrVerifyPath: '/verify/ORD-2026-1001',
+  });
+  orderA.pdfDocId = orderDocA._id;
+  await orderA.save();
+
+  await ReplantingCheck.create({
+    applicationId: appA._id,
+    ownerId: applicant._id,
+    requiredSaplings: 10,
+    securityDepositInr: 3000,
+    checks: [
+      { monthInterval: 3, dueDate: new Date(validTo.getTime() + 90 * 86400 * 1000), status: 'PENDING' },
+      { monthInterval: 6, dueDate: new Date(validTo.getTime() + 180 * 86400 * 1000), status: 'PENDING' },
+      { monthInterval: 12, dueDate: new Date(validTo.getTime() + 365 * 86400 * 1000), status: 'PENDING' },
+    ],
+  });
+
+  // 4B. SAMPLE FILE 2 (ROUTE_B): Pechiparai Hill Area (Jointly Owned) sitting at COMMITTEE_PENDING
+  const treesB = [{ treeNo: 'H-01', species: 'Rosewood', count: 2, approxGirthCm: 135, lat: 8.445, lng: 77.311 }];
+  const hashB = computeTreeListHash({ surveyNumber: '204/1B', village: 'Pechiparai', trees: treesB });
+  const appB = await Application.create({
+    acknowledgmentNumber: 'KKH42-2026-2002',
+    routeType: 'ROUTE_B',
+    effectiveRoute: 'ROUTE_B',
+    applicantId: applicant._id,
+    applicantType: 'BUYER_CONTRACTOR',
+    applicantName: applicant.name,
+    applicantMaskedId: applicant.maskedId,
+    surveyParcelId: parcels[1]._id,
+    surveyNumber: '204/1B',
+    village: 'Pechiparai',
+    taluk: 'Kalkulam',
+    range: 'Kulasekaram Range',
+    landCategory: 'HILL_PRIVATE_FOREST',
+    location: { type: 'Point', coordinates: [77.311, 8.445] },
+    purpose: 'land_clearing',
+    trees: treesB,
+    totalTrees: 2,
+    treeListHash: hashB,
+    state: 'COMMITTEE_PENDING',
+    revenueState: 'REVENUE_VERIFIED',
+    revenueVerified: true,
+    revenueRemarks: '[Tahsildar] Hill Area Revenue Report verified.',
+    assignedFroId: fro._id,
+    assignedFroName: fro.name,
+    submittedAt: new Date(now.getTime() - 6 * 86400 * 1000),
+    timeline: [
+      { stage: 'SUBMITTED', fromState: 'AWAITING_CONSENT', toState: 'SUBMITTED', actorId: applicant._id, actorRole: 'APPLICANT', actorName: applicant.name, action: 'APPLICATION_SUBMITTED', reason: 'Hill area parcel 204/1B submitted with primary consent + co-owner NOC.' },
+      { stage: 'REVENUE_VERIFIED', fromState: 'TAHSILDAR_PENDING', toState: 'REVENUE_VERIFIED', actorId: tahsildar._id, actorRole: 'TAHSILDAR', actorName: tahsildar.name, action: 'TAHSILDAR_APPROVE', reason: 'Revenue Committee Report verified.' },
+      { stage: 'COMMITTEE_PENDING', fromState: 'INSPECTED', toState: 'COMMITTEE_PENDING', actorId: secretary._id, actorRole: 'COMMITTEE_SECRETARY', actorName: secretary.name, action: 'PLACED_ON_COMMITTEE_AGENDA', reason: 'Placed on District Hill Area Committee agenda.' },
+    ],
+  });
+  await Consent.create({
+    applicationId: appB._id,
+    ownerId: owner1._id,
+    ownerName: owner1.name,
+    surveyNumber: '204/1B',
+    exactTrees: treesB,
+    treeListHash: hashB,
+    validityPeriodDays: 90,
+    damageResponsibilityAccepted: true,
+    decision: 'ACCEPTED',
+    decidedAt: now,
+  });
+  await NOC.create({
+    applicationId: appB._id,
+    coOwnerId: owner2._id,
+    coOwnerName: owner2.name,
+    surveyNumber: '204/1B',
+    treeListHash: hashB,
+    status: 'SIGNED',
+    signedAt: now,
+  });
+  await Inspection.create({
+    applicationId: appB._id,
+    assignedFroId: fro._id,
+    assignedFroName: fro.name,
+    scheduledDate: new Date(now.getTime() - 3 * 86400 * 1000),
+    enumerationItems: [
+      { treeNo: 'H-01', species: 'Rosewood', girthCm: 138, heightM: 14.2, lat: 8.445, lng: 77.311, recordedBy: fro._id, recordedByRole: 'FRO' },
+      { treeNo: 'H-02', species: 'Rosewood', girthCm: 129, heightM: 13.4, lat: 8.4451, lng: 77.3112, recordedBy: fro._id, recordedByRole: 'FRO' },
+    ],
+    mahazar: { froSigned: true, froSignedAt: now, froName: fro.name, vaoSigned: true, vaoSignedAt: now, vaoName: vao.name, landownerSigned: true, landownerSignedAt: now, landownerName: owner1.name },
+    reportFormName: 'Form III (Hill Area Inspection Report)',
+    recommendation: 'RECOMMEND_WITH_CONDITIONS',
+    remarks: 'Two Rosewood trees verified under steep-slope stabilization rules.',
+    submittedAt: new Date(now.getTime() - 2 * 86400 * 1000),
+  });
+  await createOfficialPdfDocument({
+    applicationId: appB._id,
+    docType: 'FIELD_INSPECTION_REPORT',
+    stage: 'INSPECTED',
+    issuedByRole: 'FRO',
+    issuedByUserId: fro._id,
+    issuedByName: fro.name,
+    filenamePrefix: 'form3-KKH42-2026-2002',
+    title: 'FORM III (HILL AREA INSPECTION REPORT)',
+    subtitle: 'File: KKH42-2026-2002 | Pechiparai Hill Area',
+    lines: [
+      { label: 'Survey & Village', value: '204/1B, Pechiparai' },
+      { label: 'Recommendation', value: 'RECOMMEND_WITH_CONDITIONS' },
+      { label: 'FRO Notes', value: 'Contour bunding check advised by soil conservation engineer.' },
+    ],
+  });
+  await CommitteeMeeting.create({
+    applicationId: appB._id,
+    agendaDate: new Date(now.getTime() + 3 * 86400 * 1000),
+    agendaNote: 'District Hill Area Committee Sitting — Pechiparai Ecological Zone Review.',
+    scheduledBy: secretary._id,
+  });
+  await startSlaTimer({ app: appB });
+
+  // 4C. SAMPLE FILE 3 (ROUTE_C): Tirparappu Sandalwood sitting at POST_FELLING_VERIFIED (Transit BLOCKED -> Handover needed)
+  const treesC = [{ treeNo: 'S-01', species: 'Sandalwood', count: 1, approxGirthCm: 64, lat: 8.391, lng: 77.262 }];
+  const hashC = computeTreeListHash({ surveyNumber: '512/3C', village: 'Tirparappu', trees: treesC });
+  const appC = await Application.create({
+    acknowledgmentNumber: 'KKH42-2026-3003',
+    orderNumber: 'ORD-2026-3003',
+    routeType: 'ROUTE_C',
+    effectiveRoute: 'ROUTE_C',
+    applicantId: owner1._id,
+    applicantType: 'LANDOWNER',
+    applicantName: owner1.name,
+    applicantMaskedId: owner1.maskedId,
+    surveyParcelId: parcels[2]._id,
+    surveyNumber: '512/3C',
+    village: 'Tirparappu',
+    taluk: 'Kalkulam',
+    range: 'Kulasekaram Range',
+    landCategory: 'PATTA',
+    location: { type: 'Point', coordinates: [77.262, 8.391] },
+    purpose: 'domestic',
+    trees: treesC,
+    totalTrees: 1,
+    treeListHash: hashC,
+    state: 'POST_FELLING_VERIFIED',
+    revenueState: 'REVENUE_VERIFIED',
+    revenueVerified: true,
+    assignedFroId: fro._id,
+    assignedFroName: fro.name,
+    validFrom,
+    validTo,
+    submittedAt: new Date(now.getTime() - 10 * 86400 * 1000),
+    timeline: [
+      { stage: 'APPROVED', fromState: 'SANCTION_PENDING', toState: 'APPROVED', actorId: dfo._id, actorRole: 'DFO', actorName: dfo.name, action: 'PERMIT_ORDER_ISSUED', reason: 'Sandalwood Order ORD-2026-3003 issued; private transit barred.' },
+      { stage: 'POST_FELLING_VERIFIED', fromState: 'FELLING_IN_PROGRESS', toState: 'POST_FELLING_VERIFIED', actorId: fro._id, actorRole: 'FRO', actorName: fro.name, action: 'POST_FELLING_VERIFIED', reason: 'Heartwood billets sealed for Depot Handover.' },
+    ],
+  });
+  await Order.create({
+    orderNumber: 'ORD-2026-3003',
+    applicationId: appC._id,
+    sanctioningAuthorityId: dfo._id,
+    sanctioningAuthorityRole: 'DFO',
+    sanctioningAuthorityName: dfo.name,
+    surveyNumber: '512/3C',
+    village: 'Tirparappu',
+    approvedTrees: [{ treeNo: 'S-01', species: 'Sandalwood', girthCm: 64 }],
+    totalApprovedCount: 1,
+    validFrom,
+    validTo,
+    replantingCount: 5,
+    securityDepositInr: 1500,
+    conditions: 'ROUTE_C Mandatory: Handover felled Sandalwood to Forest Department Depot. Transit Permit disabled.',
+    qrVerifyUrl: '/verify/ORD-2026-3003',
+  });
+  await FellingLog.create({
+    applicationId: appC._id,
+    loggedBy: owner1._id,
+    treesFelled: [{ treeNo: 'S-01', species: 'Sandalwood' }],
+    workerCount: 2,
+    wages: [
+      { workerAlias: 'Worker-A', wageInr: 1200 },
+      { workerAlias: 'Worker-B', wageInr: 1200 },
+    ],
+    unauthorizedTreesFlagged: false,
+    postFellingReport: {
+      froId: fro._id,
+      froName: fro.name,
+      logCount: 3,
+      estimatedVolumeCuFt: 11.4,
+      remarks: 'All Sandalwood billets stamped and sealed for Forest Depot handover.',
+      verifiedAt: now,
+    },
+  });
+  await ReplantingCheck.create({
+    applicationId: appC._id,
+    ownerId: owner1._id,
+    requiredSaplings: 5,
+    securityDepositInr: 1500,
+    checks: [3, 6, 12].map((m) => ({ monthInterval: m, dueDate: new Date(validTo.getTime() + m * 30 * 86400 * 1000), status: 'PENDING' })),
+  });
+
+  // 4D. SAMPLE FILE 4 (ROUTE_D): TANGEDCO Utility Line Clearance at Boothapandi -> FOREST_SCRUTINY & VAO_PENDING
+  const treesD = [{ treeNo: 'U-01', species: 'Teak', count: 3, approxGirthCm: 88, lat: 8.267, lng: 77.441 }];
+  const hashD = computeTreeListHash({ surveyNumber: '78/4D', village: 'Boothapandi', trees: treesD });
+  const appD = await Application.create({
+    acknowledgmentNumber: 'KKH42-2026-4004',
+    routeType: 'ROUTE_D',
+    effectiveRoute: 'ROUTE_B',
+    applicantId: applicant._id,
+    applicantType: 'GOVT_UTILITY',
+    applicantName: applicant.name,
+    applicantMaskedId: applicant.maskedId,
+    firmDetails: { firmName: 'TANGEDCO 33kV Feeder Division', propertyMark: 'GOVT-TNEB-KK' },
+    surveyParcelId: parcels[3]._id,
+    surveyNumber: '78/4D',
+    village: 'Boothapandi',
+    taluk: 'Thovalai',
+    range: 'Boothapandi Range',
+    landCategory: 'PATTA',
+    location: { type: 'Point', coordinates: [77.441, 8.267] },
+    purpose: 'public_work',
+    trees: treesD,
+    totalTrees: 3,
+    treeListHash: hashD,
+    state: 'FOREST_SCRUTINY',
+    revenueState: 'VAO_PENDING',
+    revenueVerified: false,
+    routeDNotice: {
+      noticeIssued: true,
+      noticeIssuedAt: new Date(now.getTime() - 86400 * 1000),
+      compensationValuationInr: 13500,
+      landownerResponse: 'PENDING',
+    },
+    submittedAt: new Date(now.getTime() - 86400 * 1000),
+    timeline: [
+      { stage: 'SUBMITTED', fromState: 'AWAITING_CONSENT', toState: 'FOREST_SCRUTINY', actorId: applicant._id, actorRole: 'APPLICANT', actorName: applicant.name, action: 'OPENED_REVENUE_AND_FOREST', reason: 'Utility Route D file opened parallel Revenue (VAO_PENDING) and Forest Scrutiny.' },
+    ],
+  });
+  await Consent.create({
+    applicationId: appD._id,
+    ownerId: owner1._id,
+    ownerName: owner1.name,
+    surveyNumber: '78/4D',
+    exactTrees: treesD,
+    treeListHash: hashD,
+    validityPeriodDays: 90,
+    damageResponsibilityAccepted: true,
+    decision: 'ACCEPTED',
+    decidedAt: now,
+  });
+  await NOC.create({
+    applicationId: appD._id,
+    coOwnerId: owner2._id,
+    coOwnerName: owner2.name,
+    surveyNumber: '78/4D',
+    treeListHash: hashD,
+    status: 'SIGNED',
+    signedAt: now,
+  });
+  await startSlaTimer({ app: appD });
+
+  // 5. Seed Field Sensors & Sample Chainsaw Alert (Matches simulator & tests)
+  const devices = await Device.insertMany([
+    {
+      deviceId: 'D001',
+      name: 'Padmanabhapuram Fort Perimeter Node',
+      areaName: 'Padmanabhapuram Green Belt',
+      taluk: 'Kalkulam',
+      landType: 'Government',
+      consentGiven: true,
+      secretKeyHash: hashSecretKey(env.demoDeviceKeys.D001),
+      secretKeyEnc: encryptSecretKey(env.demoDeviceKeys.D001),
+      location: { type: 'Point', coordinates: [77.3267, 8.2508] },
+      status: 'ONLINE',
+      battery: 91,
+      signal: -62,
+      lastSeen: now,
+      assignedOfficers: { vaoId: vao._id, forestOfficerId: fro._id, subCollectorId: subCollector._id },
+    },
+    {
+      deviceId: 'D002',
+      name: 'Thuckalay Approved Harvest Node',
+      areaName: 'Thuckalay Survey 318/2A Plot',
+      taluk: 'Kalkulam',
+      landType: 'Private',
+      consentGiven: true,
+      secretKeyHash: hashSecretKey(env.demoDeviceKeys.D002),
+      secretKeyEnc: encryptSecretKey(env.demoDeviceKeys.D002),
+      location: { type: 'Point', coordinates: [77.315, 8.241] },
+      status: 'ONLINE',
+      battery: 84,
+      signal: -68,
+      lastSeen: now,
+      landownerId: owner1._id,
+      assignedOfficers: { vaoId: vao._id, forestOfficerId: fro._id, subCollectorId: subCollector._id },
+    },
+    {
+      deviceId: 'D003',
+      name: 'Aralvaimozhi Sanctuary Ridge Node',
+      areaName: 'Aralvaimozhi Western Ridge',
+      taluk: 'Thovalai',
+      landType: 'Government',
+      consentGiven: true,
+      secretKeyHash: hashSecretKey(env.demoDeviceKeys.D003),
+      secretKeyEnc: encryptSecretKey(env.demoDeviceKeys.D003),
+      location: { type: 'Point', coordinates: [77.5419, 8.2554] },
+      status: 'ONLINE',
+      battery: 76,
+      signal: -74,
+      lastSeen: now,
+      assignedOfficers: { vaoId: vao._id, forestOfficerId: fro._id, subCollectorId: subCollector._id },
+    },
+  ]);
+
+  const sampleEvtId = 'EVT-SEED-1001';
+  const savedSnap = await storageService.saveBuffer({
+    folder: 'evidence',
+    originalName: `${sampleEvtId}-snapshot.png`,
+    buffer: Buffer.from(SAMPLE_PNG_BASE64, 'base64'),
+  });
+
+  const sampleEvent = await SensorEvent.create({
+    eventId: sampleEvtId,
+    deviceId: 'D001',
+    deviceRef: devices[0]._id,
+    eventTime: new Date(now.getTime() - 4 * 60_000),
+    sensors: { soundDb: 96, soundPattern: 'chainsaw', vibrationLevel: 0.82, motionDetected: true },
+    confidence: 0.94,
+    location: { type: 'Point', coordinates: [77.3267, 8.2508] },
+    cameraTriggered: true,
+    severity: 'HIGH',
+    triggeredSignals: ['sound:chainsaw(96dB)', 'vibration:0.82', 'motion:PIR', 'camera:triggered'],
+    classification: 'SUSPECTED_ILLEGAL',
+    evidence: {
+      snapshotKey: savedSnap.storageKey,
+      snapshotMime: 'image/png',
+      receivedAt: new Date(now.getTime() - 3 * 60_000),
+    },
+  });
+
+  await Alert.create({
+    alertId: 'ALT-SEED-9001',
+    type: 'ILLEGAL_ACTIVITY',
+    eventId: sampleEvtId,
+    eventRef: sampleEvent._id,
+    deviceId: 'D001',
+    areaName: 'Padmanabhapuram Green Belt',
+    location: { type: 'Point', coordinates: [77.3267, 8.2508] },
+    severity: 'HIGH',
+    status: 'NEW',
+    sensorSnapshot: {
+      soundDb: 96,
+      soundPattern: 'chainsaw',
+      vibrationLevel: 0.82,
+      motionDetected: true,
+      confidence: 0.94,
+      cameraTriggered: true,
+      triggeredSignals: ['sound:chainsaw(96dB)', 'vibration:0.82', 'motion:PIR', 'camera:triggered'],
+    },
+    evidenceSnapshotUrl: `/api/media/evidence/${sampleEvtId}/snapshot`,
+    summary: 'HIGH suspected illegal tree-cutting signal at Padmanabhapuram Green Belt (chainsaw + vibration + motion + camera).',
+    escalationDeadline: new Date(now.getTime() + 6 * 60_000),
+    assignedOfficers: devices[0].assignedOfficers,
+    timeline: [
+      {
+        status: 'NEW',
+        actorName: 'Edge Node D001',
+        actorRole: 'Sensor Network',
+        notes: 'Initial sample alert ingested with multi-signal chainsaw detection.',
+        timestamp: new Date(now.getTime() - 4 * 60_000),
+      },
+    ],
+  });
+
+  // 6. Initialize SHA-256 hash-chained AuditLog genesis entry
+  await recordAudit({
+    actorRole: 'System',
+    actorName: 'ARBOR-KK Seed Engine',
+    action: 'SYSTEM_SEEDED',
+    entityType: 'System',
+    entityId: 'KKH42-ARBOR-KK',
+    fromState: '',
+    toState: 'READY',
+    details: 'Seeded 14 dummy users (13 roles + co-owner), 8 villages across 3 taluks, 5 parcels, 4 route applications (ROUTE_A..D), D001-D003, and sample alert.',
+  });
+
+  return { seeded: true, users: users.length, villages: 8, applications: 4, devices: devices.length };
+}
+
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
+  connectDatabase()
+    .then(async ({ mode }) => {
+      const result = await seedDatabase({ reset: true });
+      console.log(`[ARBOR-KK Seed] Mode=${mode}`, result);
+      await disconnectDatabase();
+      process.exit(0);
+    })
+    .catch(async (err) => {
+      console.error('[ARBOR-KK Seed Failed]', err);
+      await disconnectDatabase();
+      process.exit(1);
+    });
 }

@@ -1,0 +1,71 @@
+### ARBOR-KK Device & Auth REST Examples (VS Code REST Client / JetBrains HTTP)
+@baseUrl = http://localhost:3001
+
+### 1. Health Check
+GET {{baseUrl}}/api/health
+
+### 2. Demo Admin Login (Copy JWT token)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "subcollector@arbor-kk.example",
+  "password": "arbor-demo-pass"
+}
+
+### 3. Device Heartbeat (Compute HMAC-SHA256 of `${timestamp}.${rawJson}` using secret key)
+# Use simulator/simulate.js for live signed requests or compute X-Device-Signature in pre-request script.
+POST {{baseUrl}}/api/device/heartbeat
+Content-Type: application/json
+X-Device-Id: D001
+X-Device-Timestamp: 2026-12-11T16:40:00.000Z
+X-Device-Signature: <HMAC_SHA256_HEX_OF_TIMESTAMP_DOT_RAW_BODY>
+
+{
+  "deviceId": "D001",
+  "battery": 89,
+  "signal": -62,
+  "timestamp": "2026-12-11T16:40:00.000Z"
+}
+
+### 4. Device Sensor Event (Chainsaw + Vibration + Motion + Camera)
+POST {{baseUrl}}/api/device/event
+Content-Type: application/json
+X-Device-Id: D001
+X-Device-Timestamp: 2026-12-11T16:40:05.000Z
+X-Device-Signature: <HMAC_SHA256_HEX_OF_TIMESTAMP_DOT_RAW_BODY>
+
+{
+  "deviceId": "D001",
+  "eventTime": "2026-12-11T16:40:05.000Z",
+  "sensors": {
+    "soundDb": 98,
+    "soundPattern": "chainsaw",
+    "vibrationLevel": 0.86,
+    "motionDetected": true
+  },
+  "confidence": 0.95,
+  "location": {
+    "lat": 8.2508,
+    "lng": 77.3267
+  },
+  "cameraTriggered": true
+}
+
+### 5. Device Evidence Upload (Multipart: sign `${deviceId}:${eventId}`)
+POST {{baseUrl}}/api/device/evidence
+Content-Type: multipart/form-data; boundary=ArborBoundary
+X-Device-Id: D001
+X-Device-Timestamp: 2026-12-11T16:40:07.000Z
+X-Device-Signature: <HMAC_SHA256_HEX_OF_TIMESTAMP_DOT_D001_COLON_EVENTID>
+
+--ArborBoundary
+Content-Disposition: form-data; name="eventId"
+
+EVT-REPLACE-ME
+--ArborBoundary
+Content-Disposition: form-data; name="snapshot"; filename="cam.jpg"
+Content-Type: image/jpeg
+
+< ./sample-snapshot.jpg
+--ArborBoundary--

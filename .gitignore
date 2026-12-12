@@ -1,5 +1,7 @@
 node_modules/
 client/dist/
-server/data/db.json
+server/uploads/
+server/data/
+.env
 .gravitas/
 .DS_Store

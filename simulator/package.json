@@ -1,0 +1,13 @@
+{
+  "name": "arbor-kk-simulator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sim:chainsaw": "node simulate.js --device D001 --scenario chainsaw",
+    "sim:permitted": "node simulate.js --device D002 --scenario permitted",
+    "sim:false-alarm": "node simulate.js --device D001 --scenario false-alarm",
+    "sim:offline": "node simulate.js --device D003 --scenario offline"
+  }
+}
+
