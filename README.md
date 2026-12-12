@@ -1,7 +1,7 @@
 # 🌳 ARBOR-KK — Digital Tree-Cutting Permission & Edge Sensor Monitoring Platform
 
 <p align="center">
-  <strong>Kanniyakumari District Governance Platform · KKH-42 (Team Fine-Tuners)</strong><br/>
+  <strong>Kanniyakumari District Governance Platform ·</strong><br/>
   <em>Sub-Collector's Office, Padmanabhapuram, Kanniyakumari</em>
 </p>
 
