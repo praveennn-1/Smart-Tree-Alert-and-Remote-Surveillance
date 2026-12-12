@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
@@ -8,19 +9,31 @@ const ROOT_DIR = path.resolve(__dirname, '../../..');
 
 dotenv.config({ path: path.join(ROOT_DIR, '.env') });
 
+let resolvedJwtSecret = process.env.JWT_SECRET;
+if (!resolvedJwtSecret) {
+  if (process.env.NODE_ENV === 'production') {
+    resolvedJwtSecret = crypto.randomBytes(48).toString('hex');
+    console.warn(
+      '[ARBOR-KK] WARNING: JWT_SECRET not set in production environment; using an ephemeral random secret for this process.'
+    );
+  } else {
+    resolvedJwtSecret = 'arbor-kk-ephemeral-dev-only-jwt-secret';
+  }
+}
+
+const renderUrl = process.env.RENDER_EXTERNAL_URL || '';
+
 export const env = {
   rootDir: ROOT_DIR,
   port: Number(process.env.PORT || 3001),
   nodeEnv: process.env.NODE_ENV || 'development',
-  clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
-  publicBaseUrl: process.env.PUBLIC_BASE_URL || `http://localhost:${process.env.PORT || 3001}`,
+  clientOrigin: process.env.CLIENT_ORIGIN || renderUrl || 'http://localhost:5173',
+  publicBaseUrl:
+    process.env.PUBLIC_BASE_URL || renderUrl || `http://localhost:${process.env.PORT || 3001}`,
   mongoUri: process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/arbor_kk',
   mongoFallbackMemory: process.env.MONGO_FALLBACK_MEMORY !== 'false',
-  jwtSecret:
-    process.env.JWT_SECRET ||
-    (process.env.NODE_ENV === 'production'
-      ? ''
-      : 'arbor-kk-ephemeral-dev-only-jwt-secret'),
+  enableDemoAccounts: process.env.ENABLE_DEMO_ACCOUNTS !== 'false',
+  jwtSecret: resolvedJwtSecret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '12h',
   deviceEncryptionKey:
     process.env.DEVICE_ENCRYPTION_KEY ||
@@ -37,7 +50,3 @@ export const env = {
     D003: process.env.DEMO_DEVICE_KEY_D003 || 'arbor-d003-demo-secret-key',
   },
 };
-
-if (env.nodeEnv === 'production' && !env.jwtSecret) {
-  throw new Error('JWT_SECRET must be set in production.');
-}

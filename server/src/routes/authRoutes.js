@@ -75,8 +75,8 @@ router.get(
 router.get(
   '/demo-accounts',
   asyncHandler(async (_req, res) => {
-    if (env.nodeEnv === 'production') {
-      return fail(res, 403, 'FORBIDDEN', 'Demo account listing disabled in production.');
+    if (!env.enableDemoAccounts) {
+      return fail(res, 403, 'FORBIDDEN', 'Demo account listing disabled.');
     }
     const roleOrder = [
       'APPLICANT',
