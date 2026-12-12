@@ -15,13 +15,27 @@ export async function connectDatabase(customUri) {
     };
   }
 
+  // If no explicit MONGO_URI was configured and fallback is allowed, boot embedded WiredTiger replica set immediately
+  if (!process.env.MONGO_URI && !customUri && env.mongoFallbackMemory) {
+    console.warn(
+      '[ARBOR-KK] No MONGO_URI configured. Starting 1-node MongoDB replica set in-memory for transactions...'
+    );
+    memoryReplSet = await MongoMemoryReplSet.create({
+      replSet: { count: 1, storageEngine: 'wiredTiger' },
+    });
+    const memUri = memoryReplSet.getUri('arbor_kk');
+    await mongoose.connect(memUri);
+    supportsTransactions = true;
+    return { uri: memUri, mode: 'memory-replset', supportsTransactions };
+  }
+
   try {
-    await mongoose.connect(targetUri, { serverSelectionTimeoutMS: 2000 });
+    await mongoose.connect(targetUri, { serverSelectionTimeoutMS: 4000 });
     const hello = await mongoose.connection.db.admin().command({ hello: 1 }).catch(() => ({}));
     supportsTransactions = Boolean(hello.setName || hello.msg === 'isdbgrid');
     return { uri: targetUri, mode: 'external', supportsTransactions };
   } catch (err) {
-    if (!env.mongoFallbackMemory || env.nodeEnv === 'production') {
+    if (!env.mongoFallbackMemory) {
       throw err;
     }
     console.warn(
